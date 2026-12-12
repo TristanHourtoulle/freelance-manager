@@ -418,6 +418,31 @@ interface TaskWriteInput {
 const SYNC_TX_OPTIONS = { timeout: 30_000, maxWait: 10_000 } as const
 
 /**
+ * Index the already-mirrored Linear tasks of a sync batch by issue id.
+ *
+ * Only `source = LINEAR` rows reach this point, and they always carry an
+ * issue id; rows without one are skipped so a non-Linear task can never be
+ * matched, updated or have its invoice link read by the sync.
+ *
+ * @param rows - Existing task rows returned by the batch lookup.
+ * @returns The invoice id per issue id and the set of known issue ids.
+ */
+export function indexMirroredTasks(
+  rows: readonly { linearIssueId: string | null; invoiceId: string | null }[],
+): {
+  invoiceByIssueId: ReadonlyMap<string, string | null>
+  existingIssueIds: ReadonlySet<string>
+} {
+  const entries = rows.flatMap((t) =>
+    t.linearIssueId ? [[t.linearIssueId, t.invoiceId] as const] : [],
+  )
+  return {
+    invoiceByIssueId: new Map(entries),
+    existingIssueIds: new Set(entries.map(([issueId]) => issueId)),
+  }
+}
+
+/**
  * Bulk-write task rows inside an existing transaction. New issues are inserted
  * with a single `createMany`; already-present issues are updated one row at a
  * time (Prisma has no heterogeneous multi-row update). `invoiceId` and
@@ -678,14 +703,16 @@ export async function syncLinearTasks(
     const existingTasks =
       allIssueIds.length > 0
         ? await tx.task.findMany({
-            where: { userId, linearIssueId: { in: allIssueIds } },
+            where: {
+              userId,
+              source: "LINEAR",
+              linearIssueId: { in: allIssueIds },
+            },
             select: { linearIssueId: true, invoiceId: true },
           })
         : []
-    const invoiceByIssueId = new Map(
-      existingTasks.map((t) => [t.linearIssueId, t.invoiceId]),
-    )
-    const existingIssueIds = new Set(existingTasks.map((t) => t.linearIssueId))
+    const { invoiceByIssueId, existingIssueIds } =
+      indexMirroredTasks(existingTasks)
 
     const localProjectIdByLinearId = new Map<string, string>()
     const taskRows: TaskWriteInput[] = []
@@ -854,14 +881,16 @@ export async function syncOneProject(opts: {
     const existingTasks =
       issueIds.length > 0
         ? await tx.task.findMany({
-            where: { userId: opts.userId, linearIssueId: { in: issueIds } },
+            where: {
+              userId: opts.userId,
+              source: "LINEAR",
+              linearIssueId: { in: issueIds },
+            },
             select: { linearIssueId: true, invoiceId: true },
           })
         : []
-    const invoiceByIssueId = new Map(
-      existingTasks.map((t) => [t.linearIssueId, t.invoiceId]),
-    )
-    const existingIssueIds = new Set(existingTasks.map((t) => t.linearIssueId))
+    const { invoiceByIssueId, existingIssueIds } =
+      indexMirroredTasks(existingTasks)
 
     const taskRows: TaskWriteInput[] = enriched.map(({ issue, state }) => ({
       userId: opts.userId,

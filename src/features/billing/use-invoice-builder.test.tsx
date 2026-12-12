@@ -69,6 +69,7 @@ const h = vi.hoisted(() => {
   return {
     client,
     tasks,
+    projects: [] as unknown[],
     taskGroup,
     taskGroups: [taskGroup],
     createMutate: vi.fn(),
@@ -84,7 +85,7 @@ vi.mock("@/components/providers/toast-provider", () => ({
   useToast: () => ({ toast: vi.fn() }),
 }))
 vi.mock("@/hooks/use-projects", () => ({
-  useProjects: () => ({ data: [] }),
+  useProjects: () => ({ data: h.projects }),
 }))
 vi.mock("@/hooks/use-settings", () => ({
   useSettings: () => ({ data: undefined }),
@@ -113,6 +114,37 @@ const NONE: string[] = []
 const PRE_T1 = ["t1"]
 const PRE_T2 = ["t2"]
 const PRE_G1 = ["g1"]
+
+describe("useInvoiceBuilder project billing overrides", () => {
+  it("seeds a task line with its project's rate when the project overrides it", () => {
+    h.projects = [
+      {
+        id: "p1",
+        billing: {
+          billingMode: null,
+          rate: 650,
+          fixedPrice: null,
+          billable: true,
+          hoursPerDay: null,
+        },
+      },
+    ]
+    try {
+      const { result } = renderHook(() =>
+        useInvoiceBuilder({
+          mode: "create",
+          preselectedTaskIds: PRE_T1,
+          initialClientId: "c1",
+        }),
+      )
+      expect(result.current.lines).toEqual([
+        expect.objectContaining({ taskId: "t1", qty: 2, rate: 650 }),
+      ])
+    } finally {
+      h.projects = []
+    }
+  })
+})
 
 describe("useInvoiceBuilder (create mode)", () => {
   beforeEach(() => {

@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { api } from "@/lib/api-client"
 import { qk, STALE_TIME } from "@/hooks/query-keys"
+import type { ProjectDTO } from "@/hooks/use-projects"
 
 export interface ClientDetailDTO {
   id: string
@@ -55,7 +56,9 @@ export interface ClientDetailDTO {
     key: string
     description: string | null
     status: "ACTIVE" | "PAUSED" | "COMPLETED"
-    linearProjectId: string
+    linearProjectId: string | null
+    source: "LINEAR" | "REGIE" | "MANUAL"
+    billing: ProjectDTO["billing"]
   }[]
   linearMappings: {
     id: string

@@ -5,6 +5,7 @@ import { api } from "@/lib/api-client"
 import { qk, STALE_TIME } from "@/hooks/query-keys"
 import { useToast } from "@/components/providers/toast-provider"
 import type { ProjectUpdateInput } from "@/lib/schemas/project"
+import type { ProjectDTO } from "@/hooks/use-projects"
 
 export interface ProjectDetailTaskDTO {
   id: string
@@ -37,7 +38,10 @@ export interface ProjectDetailDTO {
   key: string
   description: string | null
   status: "ACTIVE" | "PAUSED" | "COMPLETED"
-  linearProjectId: string
+  linearProjectId: string | null
+  source: "LINEAR" | "REGIE" | "MANUAL"
+  externalRef: string | null
+  billing: ProjectDTO["billing"]
   linearTeamId: string | null
   lastSyncedAt: string
   repoUrl: string | null

@@ -9,6 +9,15 @@ export type CreateStatus = "DRAFT" | "SENT"
 export type EditStatus = "DRAFT" | "SENT" | "CANCELLED"
 export type SplitSchedule = "MONTHLY" | "WEEKLY" | "ONCE"
 
+/**
+ * Billing mode and rate that value one task: the client's terms, overridden
+ * by the task's project when the project sets its own.
+ */
+export interface TaskBillingTerms {
+  billingMode: "DAILY" | "FIXED" | "HOURLY"
+  rate: number
+}
+
 export interface CreateBuilderArgs {
   mode: "create"
   preselectedTaskIds: string[]
@@ -52,6 +61,7 @@ export interface BuilderBase {
   dragOver: boolean
   setDragOver: (v: boolean) => void
   projectById: Map<string, ProjectDTO>
+  termsForTask: (task: { projectId: string }) => TaskBillingTerms | null
   eligibleTasks: TaskDTO[]
   eligibleGroups: TaskGroupDTO[]
   taskGroupsPending: boolean

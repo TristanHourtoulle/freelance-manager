@@ -13,6 +13,7 @@ import { fmtDate, fmtEUR, initials, avatarColor } from "@/lib/format"
 import { formatWorkloadDays } from "@/domain/capacity/workload"
 import { isPipelineEligible } from "@/domain/tasks/billability"
 import { pipelineValueForTask } from "@/lib/billing-math"
+import { termsWithProject } from "@/domain/billing/effective"
 const LinearMappingsModal = dynamic(
   () =>
     import("@/components/clients/linear-mappings-modal").then(
@@ -143,8 +144,7 @@ function DesktopProjectsPage() {
               (s, t) =>
                 s +
                 pipelineValueForTask({
-                  billingMode: client.billingMode,
-                  rate: client.rate,
+                  ...termsWithProject(client, p),
                   estimateDays: t.estimate,
                 }),
               0,

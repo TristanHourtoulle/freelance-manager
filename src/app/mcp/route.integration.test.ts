@@ -89,7 +89,11 @@ function toolsListBody(id: number) {
   return { jsonrpc: "2.0", id, method: "tools/list", params: {} }
 }
 
-function toolsCallBody(id: number, name: string, args: Record<string, unknown>) {
+function toolsCallBody(
+  id: number,
+  name: string,
+  args: Record<string, unknown>,
+) {
   return {
     jsonrpc: "2.0",
     id,
@@ -183,7 +187,9 @@ describe("POST /mcp (integration)", () => {
     await ctx.prisma.user.deleteMany({})
 
     const { POST } = await import("./route")
-    const res = await POST(jsonRpcRequest({ token: TOKEN, body: INITIALIZE_BODY }))
+    const res = await POST(
+      jsonRpcRequest({ token: TOKEN, body: INITIALIZE_BODY }),
+    )
 
     expect(res.status).toBe(503)
   })
@@ -193,7 +199,9 @@ describe("POST /mcp (integration)", () => {
     await makeUser(ctx.prisma)
 
     const { POST } = await import("./route")
-    const res = await POST(jsonRpcRequest({ token: TOKEN, body: INITIALIZE_BODY }))
+    const res = await POST(
+      jsonRpcRequest({ token: TOKEN, body: INITIALIZE_BODY }),
+    )
 
     expect(res.status).toBe(503)
   })
@@ -230,6 +238,84 @@ describe("POST /mcp (integration)", () => {
       expect(names).toHaveLength(expectedCount)
       expect(new Set(names).size).toBe(expectedCount)
       expect(names).toContain("list_clients")
+    })
+
+    it("runs the Régie write flow end to end over JSON-RPC, idempotently", async () => {
+      const owner = await makeUser(ctx.prisma)
+      const client = await makeClient(ctx.prisma, { userId: owner.id })
+      const { POST } = await import("./route")
+      async function call(
+        id: number,
+        name: string,
+        args: Record<string, unknown>,
+      ) {
+        const res = await POST(
+          jsonRpcRequest({ token: TOKEN, body: toolsCallBody(id, name, args) }),
+        )
+        expect(res.status).toBe(200)
+        const payload = (await res.json()) as {
+          result: {
+            isError?: boolean
+            structuredContent?: Record<string, unknown>
+          }
+        }
+        expect(payload.result.isError, JSON.stringify(payload)).toBeFalsy()
+        return payload.result.structuredContent ?? {}
+      }
+
+      const project = await call(10, "create_project", {
+        clientId: client.id,
+        name: "Just Arrived",
+        source: "REGIE",
+        rate: 650,
+        externalRef: "regie:project:ja",
+      })
+      const task = await call(11, "create_task", {
+        projectId: project.id,
+        title: "Login page",
+        source: "REGIE",
+        externalRef: "regie:task:1",
+      })
+      const entry = await call(12, "log_time", {
+        taskExternalRef: "regie:task:1",
+        hours: 4,
+        note: "Login form",
+        date: "2026-12-12",
+        externalRef: "regie:time:1",
+      })
+      const replay = await call(13, "log_time", {
+        taskExternalRef: "regie:task:1",
+        hours: 4,
+        note: "Login form",
+        date: "2026-12-12",
+        externalRef: "regie:time:1",
+      })
+      const status = await call(14, "set_task_status", {
+        taskId: task.id,
+        status: "PENDING_INVOICE",
+      })
+      const listed = await call(15, "list_tasks", {
+        externalRef: "regie:task:1",
+      })
+
+      expect(project).toMatchObject({
+        created: true,
+        source: "REGIE",
+        rate: 650,
+      })
+      expect(task).toMatchObject({ created: true, identifier: "JA-1" })
+      expect(entry).toMatchObject({ created: true, taskActualDays: 0.5 })
+      expect(replay).toMatchObject({ created: false, taskActualDays: 0.5 })
+      expect(status).toMatchObject({ status: "PENDING_INVOICE" })
+      expect(listed.data).toEqual([
+        expect.objectContaining({
+          id: task.id,
+          source: "REGIE",
+          externalRef: "regie:task:1",
+          actualDays: 0.5,
+          status: "PENDING_INVOICE",
+        }),
+      ])
     })
 
     it("resolves the single owner and scopes list_clients to real, owner-only data", async () => {

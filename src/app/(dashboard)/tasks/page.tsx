@@ -21,6 +21,7 @@ import { useClients, useClientsBillable } from "@/hooks/use-clients"
 import { useProjects } from "@/hooks/use-projects"
 import { useInvoices } from "@/hooks/use-invoices"
 import { pipelineValueForTask } from "@/lib/billing-math"
+import { termsWithProject } from "@/domain/billing/effective"
 import {
   isPipelineEligible,
   NON_BILLABLE_REASON_LABELS,
@@ -194,8 +195,7 @@ export function DesktopTasksPage() {
     return (
       s +
       pipelineValueForTask({
-        billingMode: c.billingMode,
-        rate: c.rate,
+        ...termsWithProject(c, projectById.get(t.projectId)),
         estimateDays: t.estimate,
       })
     )
@@ -442,8 +442,7 @@ export function DesktopTasksPage() {
               return (
                 s +
                 pipelineValueForTask({
-                  billingMode: c.billingMode,
-                  rate: c.rate,
+                  ...termsWithProject(c, projectById.get(t.projectId)),
                   estimateDays: t.estimate,
                 })
               )
@@ -539,8 +538,10 @@ export function DesktopTasksPage() {
                       const value =
                         c && isPipelineEligible(t, c)
                           ? pipelineValueForTask({
-                              billingMode: c.billingMode,
-                              rate: c.rate,
+                              ...termsWithProject(
+                                c,
+                                projectById.get(t.projectId),
+                              ),
                               estimateDays: t.estimate,
                             })
                           : 0

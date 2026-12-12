@@ -20,7 +20,7 @@ export interface ProjectDTO {
     company: string | null
     color: string | null
   }
-  linearProjectId: string
+  linearProjectId: string | null
   linearTeamId: string | null
   name: string
   key: string
@@ -30,6 +30,14 @@ export interface ProjectDTO {
   targetDate: string | null
   remainingDays: number
   atRisk: boolean
+  source: "LINEAR" | "REGIE" | "MANUAL"
+  billing: {
+    billingMode: "DAILY" | "FIXED" | "HOURLY" | null
+    rate: number | null
+    fixedPrice: number | null
+    billable: boolean
+    hoursPerDay: number | null
+  }
 }
 
 export function useProjects() {

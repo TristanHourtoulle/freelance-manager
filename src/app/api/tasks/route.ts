@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
+import { taskReference } from "@/domain/tasks/reference"
 import {
   apiServerError,
   apiUnauthorized,
@@ -135,7 +136,7 @@ export async function GET(req: Request) {
       data: paged.data.map((t) => ({
         id: t.id,
         linearIssueId: t.linearIssueId,
-        linearIdentifier: t.linearIdentifier,
+        linearIdentifier: taskReference(t),
         linearUrl: t.linearUrl,
         title: t.title,
         status: t.status,

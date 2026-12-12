@@ -165,6 +165,38 @@ describe("getClientsBillableSummary", () => {
       unestimatedCount: 1,
     })
   })
+  it("values a project's tasks with the project's rate override", async () => {
+    queryRaw.mockResolvedValue([
+      {
+        clientId: "a",
+        billingMode: "DAILY",
+        rate: 500,
+        projectBillingMode: null,
+        projectRate: null,
+        taskCount: 1,
+        estimateDays: 2,
+        unestimatedCount: 0,
+      },
+      {
+        clientId: "a",
+        billingMode: "DAILY",
+        rate: 500,
+        projectBillingMode: null,
+        projectRate: "650" as unknown as number,
+        taskCount: 1,
+        estimateDays: 1,
+        unestimatedCount: 0,
+      },
+    ])
+
+    const summary = await getClientsBillableSummary("user-1")
+
+    expect(summary.byClient["a"]).toEqual({
+      count: 2,
+      value: 1650,
+      unestimatedCount: 0,
+    })
+  })
 })
 
 describe("getClientsBillableSummary — client stage", () => {

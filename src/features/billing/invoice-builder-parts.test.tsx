@@ -22,6 +22,7 @@ const secondTask = {
 function makeBuilder(
   addTask: (t: TaskDTO) => void,
   addTaskGroup = vi.fn(),
+  termsForTask: InvoiceBuilder["termsForTask"] = () => null,
 ): InvoiceBuilder {
   const group = {
     id: "g1",
@@ -34,6 +35,7 @@ function makeBuilder(
     client: { billingMode: "DAILY", rate: 500 },
     eligibleTasks: [task, secondTask],
     projectById: new Map(),
+    termsForTask,
     taskSearch: "",
     setTaskSearch: vi.fn(),
     useTotalOverride: false,
@@ -98,5 +100,17 @@ describe("EligibleTaskColumn", () => {
     expect(addTaskGroup).toHaveBeenCalledWith(
       expect.objectContaining({ id: "g1", name: "Bucket & CDN" }),
     )
+  })
+
+  it("values a task with its project's billing override when one applies", () => {
+    render(
+      <EligibleTaskColumn
+        builder={makeBuilder(vi.fn(), vi.fn(), (t) =>
+          t.projectId === "p1" ? { billingMode: "HOURLY", rate: 100 } : null,
+        )}
+      />,
+    )
+    const row = screen.getByRole("button", { name: /TRI-1/ })
+    expect(row.textContent).toMatch(/1\s?600/)
   })
 })

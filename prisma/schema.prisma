@@ -25,6 +25,7 @@ model User {
   clients            Client[]
   projects           Project[]
   tasks              Task[]
+  timeEntries        TimeEntry[]
   taskGroups         TaskGroup[]
   invoices           Invoice[]
   quotes             Quote[]
@@ -140,6 +141,12 @@ enum ClientStage {
   LEAD
   ACTIVE
   DORMANT
+}
+
+enum RecordSource {
+  LINEAR
+  REGIE
+  MANUAL
 }
 
 enum ProjectStatus {
@@ -259,10 +266,12 @@ model LinearMapping {
   @@map("linear_mappings")
 }
 
-// ---------- Project (mirror of a Linear project) ----------
+// ---------- Project ----------
 //
-// Always backed by a Linear project — never created manually. Auto-populated
-// when the Linear sync discovers projects within the user's mapped scopes.
+// `source` tells who owns the row. LINEAR projects mirror a Linear project and
+// are auto-populated by the sync. REGIE and MANUAL projects have no Linear id,
+// are created through the MCP `create_project` tool and are never touched by
+// the sync. Billing columns override the client's terms when set.
 
 model Project {
   id       String @id @default(cuid())
@@ -271,8 +280,10 @@ model Project {
   clientId String
   client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
-  linearProjectId String  @unique
+  linearProjectId String?      @unique
   linearTeamId    String?
+  source          RecordSource @default(LINEAR)
+  externalRef     String?
 
   name        String
   key         String
@@ -287,6 +298,12 @@ model Project {
   prodUrl    String?
   runbook    String?
 
+  billingMode BillingMode?
+  rate        Decimal?     @db.Decimal(10, 2)
+  fixedPrice  Decimal?     @db.Decimal(10, 2)
+  billable    Boolean      @default(true)
+  hoursPerDay Decimal?     @db.Decimal(4, 2)
+
   linearCreatedAt DateTime?
   lastSyncedAt    DateTime  @default(now())
   createdAt       DateTime  @default(now())
@@ -297,6 +314,7 @@ model Project {
   quotes   Quote[]
   activity ActivityLog[]
 
+  @@unique([userId, externalRef])
   @@index([userId])
   @@index([userId, status])
   @@index([clientId])
@@ -306,7 +324,9 @@ model Project {
 
 // ---------- Task (mirror of a Linear issue + billing state) ----------
 //
-// One row per Linear issue we care about. The display `status` is derived
+// LINEAR tasks mirror a Linear issue; REGIE and MANUAL tasks have no Linear
+// ids, are created through the MCP `create_task` tool and are never touched
+// by the sync. For LINEAR tasks: The display `status` is derived
 // during sync from the Linear state's type:
 //   - completed + !invoiceId   → PENDING_INVOICE
 //   - completed +  invoiceId   → DONE
@@ -324,8 +344,10 @@ model Task {
   projectId String
   project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
-  linearIssueId    String  @unique
-  linearIdentifier String // e.g. "TRI-543" — displayed in tables
+  linearIssueId    String?      @unique
+  linearIdentifier String? // e.g. "TRI-543" — displayed in tables
+  source           RecordSource @default(LINEAR)
+  externalRef      String?
   linearStateName  String?
   linearStateType  String?
   linearUrl        String? // deep link to the issue on linear.app
@@ -355,10 +377,12 @@ model Task {
   taskGroup   TaskGroup? @relation("TaskGroupMembership", fields: [taskGroupId, userId, clientId], references: [id, userId, clientId], onDelete: Restrict)
 
   invoiceLines InvoiceLine[]
+  timeEntries  TimeEntry[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@unique([userId, externalRef])
   @@index([userId])
   @@index([userId, status])
   @@index([userId, status, billable])
@@ -371,6 +395,30 @@ model Task {
   @@index([status])
   @@index([clientId, lastSyncedAt(sort: Desc)])
   @@map("tasks")
+}
+
+// ---------- Time entry ----------
+//
+// Logged effort on a task, kept as a readable history for invoices. Each
+// entry also increments `Task.actualDays` (hours / project hours per day) so
+// the existing invoice code keeps reading a single number.
+
+model TimeEntry {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId      String
+  task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  hours       Decimal  @db.Decimal(6, 2)
+  note        String?
+  date        DateTime @db.Date
+  externalRef String?
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, externalRef])
+  @@index([taskId, date])
+  @@index([userId, date])
+  @@map("time_entries")
 }
 
 // ---------- Invoice ----------

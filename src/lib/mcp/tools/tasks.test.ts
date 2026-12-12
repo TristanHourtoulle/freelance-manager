@@ -214,6 +214,7 @@ describe("setTaskEstimate", () => {
     prismaMock.task.findFirst.mockResolvedValue({
       id: "task-1",
       linearIssueId: "linear-issue-1",
+      source: "LINEAR",
     })
     prismaMock.task.update.mockResolvedValue({
       id: "task-1",
@@ -234,6 +235,7 @@ describe("setTaskEstimate", () => {
     prismaMock.task.findFirst.mockResolvedValue({
       id: "task-1",
       linearIssueId: "linear-issue-1",
+      source: "LINEAR",
     })
     prismaMock.task.update.mockResolvedValue({ id: "task-1", estimate: 5 })
     const callOrder: string[] = []
@@ -253,6 +255,7 @@ describe("setTaskEstimate", () => {
     prismaMock.task.findFirst.mockResolvedValue({
       id: "task-1",
       linearIssueId: "linear-issue-1",
+      source: "LINEAR",
     })
     updateIssue.mockRejectedValue(new Error("Linear API down"))
     const result = await setTaskEstimate(USER_ID, {
@@ -278,6 +281,7 @@ describe("setTaskEstimate", () => {
     prismaMock.task.findFirst.mockResolvedValue({
       id: "task-1",
       linearIssueId: "linear-issue-1",
+      source: "LINEAR",
     })
     getLinearClient.mockResolvedValue(null)
     const result = await setTaskEstimate(USER_ID, {

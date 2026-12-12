@@ -3,6 +3,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { registerClientTools } from "@/lib/mcp/tools/clients"
 import { registerProjectTools } from "@/lib/mcp/tools/projects"
 import { registerTaskTools } from "@/lib/mcp/tools/tasks"
+import { registerProjectWriteTools } from "@/lib/mcp/tools/projects-write"
+import { registerTaskWriteTools } from "@/lib/mcp/tools/tasks-write"
 import { registerTaskGroupTools } from "@/lib/mcp/tools/task-groups"
 import { registerInvoiceTools } from "@/lib/mcp/tools/invoices"
 import { registerInvoiceWriteTools } from "@/lib/mcp/tools/invoices-write"
@@ -18,7 +20,9 @@ import { registerLinearSyncTools } from "@/lib/mcp/tools/linear-sync"
  * list_task_groups, list_invoices,
  * get_invoice, list_quotes, get_dashboard, get_analytics, list_meetings,
  * list_actions, get_linear_sync_status. Writes: create_client,
- * update_client, link_linear_project, create_invoice_draft /
+ * update_client, link_linear_project, create_project, create_task,
+ * set_task_status, log_time (all four idempotent by externalRef or
+ * limited to non-Linear rows), create_invoice_draft /
  * update_invoice_draft (DRAFT only), split_invoice, record_payment,
  * claim_late_fee, set_task_actual_days, set_task_estimate,
  * set_task_billability, create_task_group, update_task_group,
@@ -43,6 +47,8 @@ export function registerMcpTools(server: McpServer, userId: string): void {
   registerClientTools(server, userId)
   registerProjectTools(server, userId)
   registerTaskTools(server, userId)
+  registerProjectWriteTools(server, userId)
+  registerTaskWriteTools(server, userId)
   registerTaskGroupTools(server, userId)
   registerInvoiceTools(server, userId)
   registerInvoiceWriteTools(server, userId)

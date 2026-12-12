@@ -144,3 +144,23 @@ describe("deriveClientBilling", () => {
     expect(pipelineValue).toBe(0)
   })
 })
+
+describe("deriveClientBilling with project overrides", () => {
+  it("values each task with its project's override when the project sets one", () => {
+    const result = deriveClientBilling(
+      client({
+        tasks: [
+          task({ id: "a", projectId: "p1", estimate: 2 }),
+          task({ id: "b", projectId: "p2", estimate: 1 }),
+        ],
+        projects: [
+          {
+            id: "p2",
+            billing: { billingMode: "HOURLY", rate: 80, fixedPrice: null },
+          },
+        ],
+      }),
+    )
+    expect(result.pipelineValue).toBe(2 * 500 + 8 * 80)
+  })
+})

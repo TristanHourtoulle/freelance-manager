@@ -149,9 +149,10 @@ export function EligibleTaskColumn({
             {b.eligibleGroups.map((group) => {
               const total = client
                 ? group.tasks.reduce((sum, task) => {
+                    const terms = b.termsForTask(task) ?? client
                     const value = lineFromTask({
-                      billingMode: client.billingMode,
-                      rate: client.rate,
+                      billingMode: terms.billingMode,
+                      rate: terms.rate,
                       estimateDays: task.estimate,
                     })
                     return sum + value.qty * value.rate
@@ -193,10 +194,11 @@ export function EligibleTaskColumn({
       >
         {b.eligibleTasks.map((t) => {
           const project = b.projectById.get(t.projectId)
-          const value = client
+          const terms = client ? (b.termsForTask(t) ?? client) : null
+          const value = terms
             ? lineFromTask({
-                billingMode: client.billingMode,
-                rate: client.rate,
+                billingMode: terms.billingMode,
+                rate: terms.rate,
                 estimateDays: t.estimate,
               })
             : { qty: 0, rate: 0 }

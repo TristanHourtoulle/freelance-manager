@@ -3,6 +3,7 @@ import { z } from "zod/v4"
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { prisma } from "@/lib/db"
+import { decimalToNumber } from "@/lib/api"
 import {
   cursorInputSchema,
   fetchAllInputSchema,
@@ -26,6 +27,8 @@ const listProjectsInput = z.object({
   fetchAll: fetchAllInputSchema,
   status: z.enum(["ACTIVE", "PAUSED", "COMPLETED"]).optional(),
   clientId: z.string().min(1).optional(),
+  source: z.enum(["LINEAR", "REGIE", "MANUAL"]).optional(),
+  externalRef: z.string().min(1).optional(),
 })
 
 const projectRowSchema = z.object({
@@ -36,6 +39,16 @@ const projectRowSchema = z.object({
   status: z.enum(["ACTIVE", "PAUSED", "COMPLETED"]),
   targetDate: z.string().nullable(),
   tasksTotal: z.number(),
+  source: z.enum(["LINEAR", "REGIE", "MANUAL"]),
+  externalRef: z.string().nullable(),
+  billingMode: z
+    .enum(["DAILY", "FIXED", "HOURLY"])
+    .nullable()
+    .describe("Project override of the client's billing mode; null = client's"),
+  rate: z.number().nullable().describe("Project override of the client's rate"),
+  fixedPrice: z.number().nullable(),
+  billable: z.boolean(),
+  hoursPerDay: z.number().nullable(),
 })
 
 const listProjectsOutput = paginatedOutputSchema(projectRowSchema).extend(
@@ -51,6 +64,13 @@ const PROJECT_LIST_SELECT = {
   key: true,
   status: true,
   targetDate: true,
+  source: true,
+  externalRef: true,
+  billingMode: true,
+  rate: true,
+  fixedPrice: true,
+  billable: true,
+  hoursPerDay: true,
   _count: { select: { tasks: true } },
 } as const
 
@@ -75,6 +95,8 @@ export async function listProjects(
       userId,
       ...(args.status ? { status: args.status } : {}),
       ...(args.clientId ? { clientId: args.clientId } : {}),
+      ...(args.source ? { source: args.source } : {}),
+      ...(args.externalRef ? { externalRef: args.externalRef } : {}),
     }
     const [result, settings] = await Promise.all([
       runPaginatedQuery({
@@ -103,6 +125,13 @@ export async function listProjects(
         status: p.status,
         targetDate: p.targetDate?.toISOString() ?? null,
         tasksTotal: p._count.tasks,
+        source: p.source,
+        externalRef: p.externalRef,
+        billingMode: p.billingMode,
+        rate: decimalToNumber(p.rate),
+        fixedPrice: decimalToNumber(p.fixedPrice),
+        billable: p.billable,
+        hoursPerDay: decimalToNumber(p.hoursPerDay),
       })),
       nextCursor: result.nextCursor,
       hasMore: result.hasMore,
@@ -125,7 +154,8 @@ export function registerProjectTools(server: McpServer, userId: string): void {
     {
       description:
         `List the user's projects (name, key, status, target date, task ` +
-        `count). Projects are a MANUALLY-PULLED MIRROR of Linear projects, ` +
+        `count, source, externalRef, billing overrides). Projects with ` +
+        `source LINEAR are a MANUALLY-PULLED MIRROR of Linear projects, ` +
         `not a live view — check the response's syncStale field; when ` +
         `true, the data may be out of date and you should call ` +
         `trigger_linear_sync (then poll get_linear_sync_status) before ` +

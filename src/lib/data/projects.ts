@@ -28,6 +28,42 @@ export interface ProjectWireRow {
   targetDate: string | null
   remainingDays: number
   atRisk: boolean
+  source: "LINEAR" | "REGIE" | "MANUAL"
+  billing: ProjectBillingWire
+}
+
+/**
+ * A project's optional billing overrides; a null field means "use the
+ * client's value" (see `resolveEffectiveBilling`).
+ */
+export interface ProjectBillingWire {
+  billingMode: "DAILY" | "FIXED" | "HOURLY" | null
+  rate: number | null
+  fixedPrice: number | null
+  billable: boolean
+  hoursPerDay: number | null
+}
+
+/**
+ * Serialize a project's billing override columns for the wire.
+ *
+ * @param p - A project row with its billing columns.
+ * @returns The overrides as plain numbers.
+ */
+export function serializeProjectBilling(p: {
+  billingMode: "DAILY" | "FIXED" | "HOURLY" | null
+  rate: Parameters<typeof decimalToNumber>[0]
+  fixedPrice: Parameters<typeof decimalToNumber>[0]
+  billable: boolean
+  hoursPerDay: Parameters<typeof decimalToNumber>[0]
+}): ProjectBillingWire {
+  return {
+    billingMode: p.billingMode,
+    rate: decimalToNumber(p.rate),
+    fixedPrice: decimalToNumber(p.fixedPrice),
+    billable: p.billable,
+    hoursPerDay: decimalToNumber(p.hoursPerDay),
+  }
 }
 
 export interface ProjectRiskInput {
@@ -162,6 +198,8 @@ export async function getProjectsFirstPage(
     targetDate: riskById.get(p.id)?.targetDate ?? null,
     remainingDays: riskById.get(p.id)?.remainingDays ?? 0,
     atRisk: riskById.get(p.id)?.atRisk ?? false,
+    source: p.source,
+    billing: serializeProjectBilling(p),
   }))
   const last = data[data.length - 1]
   return {

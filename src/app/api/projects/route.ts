@@ -8,7 +8,11 @@ import {
   parsePagination,
   parseSearchQuery,
 } from "@/lib/api"
-import { attachProjectRisk, getProjectsFirstPage } from "@/lib/data/projects"
+import {
+  attachProjectRisk,
+  getProjectsFirstPage,
+  serializeProjectBilling,
+} from "@/lib/data/projects"
 
 export async function GET(req: Request) {
   const user = await getAuthUser()
@@ -64,6 +68,8 @@ export async function GET(req: Request) {
         targetDate: riskById.get(p.id)?.targetDate ?? null,
         remainingDays: riskById.get(p.id)?.remainingDays ?? 0,
         atRisk: riskById.get(p.id)?.atRisk ?? false,
+        source: p.source,
+        billing: serializeProjectBilling(p),
       })),
       nextCursor: paged.nextCursor,
       hasMore: paged.hasMore,

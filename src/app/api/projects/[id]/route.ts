@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { revalidateTag } from "next/cache"
 import { prisma } from "@/lib/db"
+import { taskReference } from "@/domain/tasks/reference"
 import {
   apiNotFound,
   apiServerError,
@@ -11,7 +12,7 @@ import {
 } from "@/lib/api"
 import { getInvoiceComputed, resolveLateFeePolicy } from "@/lib/payments"
 import { projectUpdateSchema } from "@/lib/schemas/project"
-import { projectsTag } from "@/lib/data/projects"
+import { projectsTag, serializeProjectBilling } from "@/lib/data/projects"
 import { navTag } from "@/lib/data/nav"
 
 interface Params {
@@ -116,6 +117,9 @@ export async function GET(_: Request, { params }: Params) {
       status: project.status,
       linearProjectId: project.linearProjectId,
       linearTeamId: project.linearTeamId,
+      source: project.source,
+      externalRef: project.externalRef,
+      billing: serializeProjectBilling(project),
       lastSyncedAt: project.lastSyncedAt.toISOString(),
       repoUrl: project.repoUrl,
       stagingUrl: project.stagingUrl,
@@ -132,7 +136,7 @@ export async function GET(_: Request, { params }: Params) {
       },
       tasks: tasks.map((t) => ({
         id: t.id,
-        linearIdentifier: t.linearIdentifier,
+        linearIdentifier: taskReference(t),
         linearUrl: t.linearUrl,
         title: t.title,
         status: t.status,
@@ -200,7 +204,9 @@ export async function PATCH(req: Request, { params }: Params) {
  * Unlinks a Linear project from the user's account: removes the local Project
  * row (which cascades to tasks) AND deletes any matching LinearMapping rows
  * referencing the same `linearProjectId` for the same client. This makes the
- * unlink stick across future syncs.
+ * unlink stick across future syncs. A project without a Linear id (created by
+ * Régie or by hand) only loses its own row: a null id must never match the
+ * client's team-scoped mappings.
  *
  * Tasks that were already invoiced keep their invoice but lose their project
  * link (Task.projectId is NOT cascadeable from project delete because tasks
@@ -223,15 +229,19 @@ export async function DELETE(req: Request, { params }: Params) {
     })
     if (!project) return apiNotFound()
 
-    await prisma.$transaction([
-      prisma.linearMapping.deleteMany({
-        where: {
-          clientId: project.clientId,
-          linearProjectId: project.linearProjectId,
-        },
-      }),
-      prisma.project.delete({ where: { id: project.id } }),
-    ])
+    if (project.linearProjectId) {
+      await prisma.$transaction([
+        prisma.linearMapping.deleteMany({
+          where: {
+            clientId: project.clientId,
+            linearProjectId: project.linearProjectId,
+          },
+        }),
+        prisma.project.delete({ where: { id: project.id } }),
+      ])
+    } else {
+      await prisma.project.delete({ where: { id: project.id } })
+    }
     revalidateTag(projectsTag(user.id), "max")
     revalidateTag(navTag(user.id), "max")
     return NextResponse.json({ ok: true })

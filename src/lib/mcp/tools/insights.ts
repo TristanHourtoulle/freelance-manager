@@ -3,6 +3,7 @@ import { z } from "zod/v4"
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { prisma } from "@/lib/db"
+import { taskBillingTerms } from "@/domain/billing/effective"
 import { decimalToNumber } from "@/lib/api"
 import {
   computeDashboardKpis,
@@ -199,6 +200,7 @@ export async function getDashboard(userId: string): Promise<CallToolResult> {
           estimate: true,
           completedAt: true,
           client: { select: { billingMode: true, rate: true } },
+          project: { select: { billingMode: true, rate: true } },
         },
       }),
       prisma.userSettings.findUnique({
@@ -219,8 +221,7 @@ export async function getDashboard(userId: string): Promise<CallToolResult> {
       pipelineTasks: pipelineTasks.map((task) => ({
         clientId: task.clientId,
         estimate: task.estimate,
-        billingMode: task.client.billingMode,
-        rate: task.client.rate,
+        ...taskBillingTerms(task),
         completedAt: task.completedAt,
       })),
       recentInvoices: [],

@@ -5,6 +5,10 @@ import type {
 } from "@/generated/prisma/client"
 import { isPipelineEligible } from "@/domain/tasks/billability"
 import { pipelineValueForTask } from "@/lib/billing-math"
+import {
+  termsWithProject,
+  type ProjectBillingOverride,
+} from "@/domain/billing/effective"
 
 /**
  * Task fields required by the pipeline gate and the pipeline valuation.
@@ -14,6 +18,7 @@ export interface BillableTaskRow {
   invoiceId: string | null
   billable: boolean
   estimate: number | null
+  projectId?: string
 }
 
 /**
@@ -25,6 +30,7 @@ export interface ClientBillingInput<T extends BillableTaskRow> {
   archivedAt: string | null
   category: ClientCategory
   tasks: T[]
+  projects?: readonly { id: string; billing: ProjectBillingOverride }[]
 }
 
 /**
@@ -43,12 +49,19 @@ export interface ClientBillingSummary<T extends BillableTaskRow> {
  * The pipeline value sums `pipelineValueForTask` over that set (FIXED clients
  * and unestimated tasks contribute 0).
  *
- * @param client - Billing terms, pipeline gate fields and cached task rows.
+ * Each task is valued with its project's billing override when the project
+ * sets one (see `resolveEffectiveBilling`), otherwise with the client's terms.
+ *
+ * @param client - Billing terms, pipeline gate fields and cached task rows,
+ *   plus the client's projects with their billing overrides when known.
  * @returns The billable task subset and its total pipeline value in euros.
  */
 export function deriveClientBilling<T extends BillableTaskRow>(
   client: ClientBillingInput<T>,
 ): ClientBillingSummary<T> {
+  const projectById = new Map(
+    (client.projects ?? []).map((p) => [p.id, p] as const),
+  )
   const gate = { archivedAt: client.archivedAt, category: client.category }
   const billableTasks = client.tasks.filter((t) =>
     isPipelineEligible(
@@ -60,8 +73,10 @@ export function deriveClientBilling<T extends BillableTaskRow>(
     (sum, t) =>
       sum +
       pipelineValueForTask({
-        billingMode: client.billingMode,
-        rate: client.rate,
+        ...termsWithProject(
+          client,
+          t.projectId ? projectById.get(t.projectId) : null,
+        ),
         estimateDays: t.estimate,
       }),
     0,

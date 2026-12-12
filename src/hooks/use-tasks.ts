@@ -25,7 +25,7 @@ export type NonBillableReason =
 
 export interface TaskDTO {
   id: string
-  linearIssueId: string
+  linearIssueId: string | null
   linearIdentifier: string
   linearUrl: string | null
   title: string
