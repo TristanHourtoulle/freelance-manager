@@ -315,9 +315,10 @@ export function MobileInvoiceNewPage() {
                     <div className="field-label">Tasks hors groupe</div>
                     {pickable.map((t) => {
                       const isSel = picked.has(t.id)
+                      const terms = b.termsForTask(t) ?? client
                       const { qty, rate } = lineFromTask({
-                        billingMode: client.billingMode,
-                        rate: client.rate,
+                        billingMode: terms.billingMode,
+                        rate: terms.rate,
                         estimateDays: t.estimate,
                       })
                       return (

@@ -1,5 +1,6 @@
 import { decimalToNumber } from "@/lib/api"
 import type { Prisma } from "@/generated/prisma/client"
+import { taskReference } from "@/domain/tasks/reference"
 import type { TaskGroupDTO } from "./types"
 
 interface TaskGroupRow {
@@ -12,7 +13,7 @@ interface TaskGroupRow {
   updatedAt: Date
   tasks: {
     id: string
-    linearIdentifier: string
+    linearIdentifier: string | null
     linearUrl: string | null
     title: string
     estimate: Prisma.Decimal | number | null
@@ -33,7 +34,7 @@ export function serializeTaskGroup(group: TaskGroupRow): TaskGroupDTO {
     updatedAt: group.updatedAt.toISOString(),
     tasks: group.tasks.map((task) => ({
       id: task.id,
-      linearIdentifier: task.linearIdentifier,
+      linearIdentifier: taskReference(task),
       linearUrl: task.linearUrl,
       title: task.title,
       estimate: decimalToNumber(task.estimate),

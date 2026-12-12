@@ -12,6 +12,7 @@ import {
   type ClientsRecencySummary,
 } from "@/domain/clients/recency"
 import type { ClientWireRow } from "@/domain/clients/types"
+import { resolveEffectiveBilling } from "@/domain/billing/effective"
 import type { BillingMode } from "@/generated/prisma/client"
 import type { PaginatedResponse } from "@/lib/schemas/pagination"
 
@@ -55,6 +56,8 @@ interface BillableSqlRow {
   clientId: string
   billingMode: BillingMode
   rate: number
+  projectBillingMode: BillingMode | null
+  projectRate: number | null
   taskCount: number
   estimateDays: number
   unestimatedCount: number
@@ -69,7 +72,8 @@ interface BillableSqlRow {
  * rows, so it must never be capped by the clients/tasks page size nor served
  * from the hour-long clients cache, which no task mutation invalidates.
  * `estimateDays` sums only non-null estimates, so unestimated tasks contribute
- * 0 € and are surfaced through `unestimatedCount` instead.
+ * 0 € and are surfaced through `unestimatedCount` instead. Rows are grouped by
+ * project terms too, so a project's billing override values its own tasks.
  *
  * @param userId - Owner of the clients and tasks.
  * @returns Per-client billable count/value/unestimated plus the global totals.
@@ -81,27 +85,40 @@ export async function getClientsBillableSummary(
     SELECT t."clientId"                              AS "clientId",
            c."billingMode"::text                     AS "billingMode",
            c."rate"::float                           AS "rate",
+           p."billingMode"::text                     AS "projectBillingMode",
+           p."rate"::float                           AS "projectRate",
            COUNT(*)::int                             AS "taskCount",
            COALESCE(SUM(t."estimate"), 0)::float     AS "estimateDays",
            COUNT(*) FILTER (WHERE t."estimate" IS NULL)::int AS "unestimatedCount"
     FROM tasks t
     JOIN clients c ON c.id = t."clientId"
+    JOIN projects p ON p.id = t."projectId"
     WHERE t."userId" = ${userId}
       AND t.status = 'PENDING_INVOICE'
       AND t."invoiceId" IS NULL
       AND t."billable" = true
       AND c."archivedAt" IS NULL
       AND c."category" = 'FREELANCE'
-    GROUP BY t."clientId", c."billingMode", c."rate"
+    GROUP BY t."clientId", c."billingMode", c."rate", p."billingMode", p."rate"
   `
-  const groups: BillableGroupRow[] = rows.map((r) => ({
-    clientId: r.clientId,
-    billingMode: r.billingMode,
-    rate: Number(r.rate),
-    taskCount: Number(r.taskCount),
-    estimateDays: Number(r.estimateDays),
-    unestimatedCount: Number(r.unestimatedCount),
-  }))
+  const groups: BillableGroupRow[] = rows.map((r) => {
+    const terms = resolveEffectiveBilling(
+      { billingMode: r.billingMode, rate: Number(r.rate) },
+      {
+        billingMode: r.projectBillingMode ?? null,
+        rate: r.projectRate == null ? null : Number(r.projectRate),
+        fixedPrice: null,
+      },
+    )
+    return {
+      clientId: r.clientId,
+      billingMode: terms.billingMode,
+      rate: terms.rate,
+      taskCount: Number(r.taskCount),
+      estimateDays: Number(r.estimateDays),
+      unestimatedCount: Number(r.unestimatedCount),
+    }
+  })
   return buildClientsBillableSummary(groups)
 }
 

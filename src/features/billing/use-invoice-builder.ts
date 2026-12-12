@@ -16,7 +16,8 @@ import type { InvoiceDetail, InvoiceKind } from "@/domain/billing/types"
 import type { InvoiceCreateInput } from "@/lib/schemas/invoice"
 import { useClients } from "@/hooks/use-clients"
 import { useTasks, type TaskDTO } from "@/hooks/use-tasks"
-import { useProjects } from "@/hooks/use-projects"
+import { useAllProjects } from "@/hooks/use-projects"
+import { resolveEffectiveBilling } from "@/domain/billing/effective"
 import { useSettings } from "@/hooks/use-settings"
 import { useCreateInvoice, useUpdateInvoice } from "@/hooks/use-invoices"
 import { useSplitInvoice } from "@/hooks/use-invoice-split"
@@ -31,6 +32,7 @@ import type {
   EditInvoiceBuilder,
   EditStatus,
   SplitSchedule,
+  TaskBillingTerms,
 } from "@/features/billing/invoice-builder-types"
 
 export type {
@@ -111,7 +113,7 @@ export function useInvoiceBuilder(
 
   const { data: clients = [] } = useClients()
   const { data: tasks = [] } = useTasks()
-  const { data: projects = [] } = useProjects()
+  const { data: projects, isComplete: projectsComplete } = useAllProjects()
   const { data: settings } = useSettings()
   const { data: pendingTaskGroups = [], isPending: taskGroupsPending } =
     useTaskGroups({ status: "pending" })
@@ -174,6 +176,7 @@ export function useInvoiceBuilder(
     editInvoice?.status ?? "DRAFT",
   )
 
+  const seededKeyRef = useRef<string | null>(null)
   const dueDateEditedRef = useRef(false)
   const defaultDueDateAppliedRef = useRef(false)
   const dirtyFieldsRef = useRef<Set<EditSyncField>>(new Set())
@@ -274,6 +277,16 @@ export function useInvoiceBuilder(
     : pickedClientId || clients[0]?.id || ""
   const client = clientById.get(clientId)
 
+  const termsForTask = useCallback(
+    (task: { projectId: string }): TaskBillingTerms | null => {
+      if (!client) return null
+      const project = projectById.get(task.projectId)
+      const terms = resolveEffectiveBilling(client, project?.billing ?? null)
+      return { billingMode: terms.billingMode, rate: terms.rate }
+    },
+    [client, projectById],
+  )
+
   const preselectedTaskIds =
     args.mode === "create" ? args.preselectedTaskIds : undefined
   const preselectedTaskGroupIds =
@@ -292,6 +305,7 @@ export function useInvoiceBuilder(
   useEffect(() => {
     if (isEdit) return
     if (!client || preselectedKey === "|") return
+    if (!projectsComplete || seededKeyRef.current === preselectedKey) return
     const selectedGroups = pendingTaskGroups.filter((group) =>
       preselectedTaskGroupIds?.includes(group.id),
     )
@@ -305,19 +319,38 @@ export function useInvoiceBuilder(
     for (const group of selectedGroups) {
       for (const task of group.tasks) {
         groupedTaskIds.add(task.id)
-        seeded.push(buildTaskLine(newLineId(), client, task, group.id))
+        seeded.push(
+          buildTaskLine(
+            newLineId(),
+            termsForTask(task) ?? client,
+            task,
+            group.id,
+          ),
+        )
       }
     }
+    let allFound = true
     for (const tid of preselectedTaskIds ?? []) {
       if (groupedTaskIds.has(tid)) continue
       const t = tasks.find((x) => x.id === tid)
-      if (!t) continue
-      seeded.push(buildTaskLine(newLineId(), client, t))
+      if (!t) {
+        allFound = false
+        continue
+      }
+      seeded.push(buildTaskLine(newLineId(), termsForTask(t) ?? client, t))
     }
+    if (allFound) seededKeyRef.current = preselectedKey
     setGroups(selectedGroups.map(({ id, name }) => ({ id, name })))
     setLines(seeded)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isEdit, client, preselectedKey, tasks, pendingTaskGroups])
+  }, [
+    isEdit,
+    client,
+    preselectedKey,
+    tasks,
+    pendingTaskGroups,
+    projectsComplete,
+  ])
 
   const eligibleTasks = useMemo(
     () =>
@@ -362,7 +395,10 @@ export function useInvoiceBuilder(
   function addTask(task: TaskDTO) {
     if (!client) return
     markFieldDirty("lines")
-    setLines((cur) => [...cur, buildTaskLine(newLineId(), client, task)])
+    setLines((cur) => [
+      ...cur,
+      buildTaskLine(newLineId(), termsForTask(task) ?? client, task),
+    ])
   }
   function addTaskGroup(group: TaskGroupDTO) {
     if (!client || group.clientId !== clientId || group.invoiceId) return
@@ -374,7 +410,14 @@ export function useInvoiceBuilder(
     )
     const groupLines = group.tasks
       .filter((task) => !existingTaskIds.has(task.id))
-      .map((task) => buildTaskLine(newLineId(), client, task, group.id))
+      .map((task) =>
+        buildTaskLine(
+          newLineId(),
+          termsForTask(task) ?? client,
+          task,
+          group.id,
+        ),
+      )
     if (groupLines.length !== group.tasks.length || groupLines.length === 0)
       return
     markFieldDirty("lines")
@@ -461,6 +504,7 @@ export function useInvoiceBuilder(
     dragOver,
     setDragOver,
     projectById,
+    termsForTask,
     eligibleTasks,
     eligibleGroups,
     taskGroupsPending,

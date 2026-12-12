@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server"
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/db"
+import { taskReference } from "@/domain/tasks/reference"
+import { taskBillingTerms } from "@/domain/billing/effective"
 import {
   apiServerError,
   apiUnauthorized,
@@ -105,6 +107,7 @@ export async function GET() {
           estimate: true,
           completedAt: true,
           client: { select: { billingMode: true, rate: true } },
+          project: { select: { billingMode: true, rate: true } },
         },
       }),
       prisma.invoice.findMany({
@@ -193,8 +196,7 @@ export async function GET() {
       pipelineTasks: pipelineTasks.map((task) => ({
         clientId: task.clientId,
         estimate: task.estimate,
-        billingMode: task.client.billingMode,
-        rate: task.client.rate,
+        ...taskBillingTerms(task),
         completedAt: task.completedAt,
       })),
       recentInvoices,
@@ -215,7 +217,7 @@ export async function GET() {
       recentInvoices: recentInvoicesOut,
       recentTasks: recentTasks.map((t) => ({
         id: t.id,
-        linearIdentifier: t.linearIdentifier,
+        linearIdentifier: taskReference(t),
         linearUrl: t.linearUrl,
         title: t.title,
         status: t.status,
@@ -234,7 +236,7 @@ export async function GET() {
         count: inProgressCount,
         top: inProgressTasks.map((t) => ({
           id: t.id,
-          linearIdentifier: t.linearIdentifier,
+          linearIdentifier: taskReference(t),
           linearUrl: t.linearUrl,
           title: t.title,
           projectKey: t.project?.key ?? null,

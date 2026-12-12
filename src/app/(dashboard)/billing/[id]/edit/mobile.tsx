@@ -169,9 +169,10 @@ export function MobileEditInvoicePage({
                 <div className="col gap-8">
                   {pickable.map((t) => {
                     const isSel = picked.has(t.id)
+                    const terms = b.termsForTask(t) ?? client
                     const { qty, rate } = lineFromTask({
-                      billingMode: client.billingMode,
-                      rate: client.rate,
+                      billingMode: terms.billingMode,
+                      rate: terms.rate,
                       estimateDays: t.estimate,
                     })
                     return (

@@ -15,6 +15,8 @@ import {
 import type { NonBillableReason } from "@/hooks/use-tasks"
 import { useLinearSyncProgress } from "@/hooks/use-linear-sync"
 import { pipelineValueForTask } from "@/lib/billing-math"
+import { termsWithProject } from "@/domain/billing/effective"
+import { useAllProjects } from "@/hooks/use-projects"
 import {
   isPipelineEligible,
   NON_BILLABLE_REASON_LABELS,
@@ -42,6 +44,11 @@ export function MobileTasksPage() {
   } = useTasks()
   const { data: counts } = useTaskCounts()
   const { data: clients = [] } = useClients()
+  const { data: projects } = useAllProjects()
+  const projectById = useMemo(
+    () => new Map(projects.map((p) => [p.id, p])),
+    [projects],
+  )
   const sync = useSyncLinear()
   const syncProgress = useLinearSyncProgress()
   const isSyncing = sync.isPending || syncProgress.isRunning
@@ -237,8 +244,10 @@ export function MobileTasksPage() {
                   const isSel = selected.has(t.id)
                   const value = isPipelineEligible(t, client)
                     ? pipelineValueForTask({
-                        billingMode: client.billingMode,
-                        rate: client.rate,
+                        ...termsWithProject(
+                          client,
+                          projectById.get(t.projectId),
+                        ),
                         estimateDays: t.estimate,
                       })
                     : 0

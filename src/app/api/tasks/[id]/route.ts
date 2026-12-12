@@ -10,6 +10,7 @@ import {
 } from "@/lib/api"
 import { taskUpdateSchema } from "@/lib/schemas/task"
 import { buildBillabilityUpdate } from "@/domain/tasks/billability"
+import { TIME_ENTRIES_OWN_ACTUAL_DAYS } from "@/domain/tasks/time-entries"
 
 interface Params {
   params: Promise<{ id: string }>
@@ -38,9 +39,15 @@ export async function PATCH(req: Request, { params }: Params) {
     const data = taskUpdateSchema.parse(await req.json())
     const owned = await prisma.task.findFirst({
       where: { id, userId: user.id },
-      select: { id: true },
+      select: { id: true, _count: { select: { timeEntries: true } } },
     })
     if (!owned) return apiNotFound()
+    if ("actualDays" in data && owned._count.timeEntries > 0) {
+      return NextResponse.json(
+        { error: TIME_ENTRIES_OWN_ACTUAL_DAYS },
+        { status: 409 },
+      )
+    }
 
     const updated = await prisma.task.update({
       where: { id },

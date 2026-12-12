@@ -217,7 +217,7 @@ describe("POST /mcp", () => {
       }
     }
     const names = payload.result.tools.map((t) => t.name)
-    expect(names).toHaveLength(33)
+    expect(names).toHaveLength(37)
     expect(names).toContain("list_clients")
     expect(names).toContain("create_invoice_draft")
     expect(names).toContain("list_task_groups")
@@ -227,6 +227,10 @@ describe("POST /mcp", () => {
     expect(names).toContain("trigger_linear_sync")
     expect(names).toContain("get_linear_sync_status")
     expect(names).toContain("claim_late_fee")
+    expect(names).toContain("create_project")
+    expect(names).toContain("create_task")
+    expect(names).toContain("set_task_status")
+    expect(names).toContain("log_time")
     const draft = payload.result.tools.find(
       (t) => t.name === "create_invoice_draft",
     )

@@ -54,7 +54,10 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/providers/toast-provider", () => ({
   useToast: () => ({ toast: vi.fn() }),
 }))
-vi.mock("@/hooks/use-projects", () => ({ useProjects: () => ({ data: [] }) }))
+vi.mock("@/hooks/use-projects", () => ({
+  useProjects: () => ({ data: [] }),
+  useAllProjects: () => ({ data: [], isComplete: true }),
+}))
 vi.mock("@/hooks/use-settings", () => ({
   useSettings: () => ({ data: undefined }),
 }))

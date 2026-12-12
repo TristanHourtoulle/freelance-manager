@@ -35,7 +35,10 @@ describe("PATCH /api/tasks/[id]", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     getAuthUser.mockResolvedValue({ id: "user-1" })
-    prismaMock.task.findFirst.mockResolvedValue({ id: "t1" })
+    prismaMock.task.findFirst.mockResolvedValue({
+      id: "t1",
+      _count: { timeEntries: 0 },
+    })
     prismaMock.task.update.mockResolvedValue({
       id: "t1",
       linearIssueId: "issue-1",

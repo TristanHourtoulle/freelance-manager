@@ -97,7 +97,9 @@ async function main() {
     const partsTotal = group.invoices.length
 
     const newLines = tasks
-      .sort((a, b) => a.linearIdentifier.localeCompare(b.linearIdentifier))
+      .sort((a, b) =>
+        (a.linearIdentifier ?? "").localeCompare(b.linearIdentifier ?? ""),
+      )
       .map((t, idx) => {
         const { qty, rate } = lineFromTask({
           billingMode: client.billingMode,

@@ -4,6 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import type { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/db"
+import { TIME_ENTRIES_OWN_ACTUAL_DAYS } from "@/domain/tasks/time-entries"
 import { decimalToNumber } from "@/lib/api"
 import { getLinearClient } from "@/lib/linear"
 import { nonBillableReasonSchema, taskStatusSchema } from "@/lib/schemas/task"
@@ -41,6 +42,8 @@ const listTasksInput = z.object({
   projectIds: z.array(z.string().min(1)).max(50).optional(),
   status: taskStatusSchema.optional(),
   billable: z.boolean().optional(),
+  source: z.enum(["LINEAR", "REGIE", "MANUAL"]).optional(),
+  externalRef: z.string().min(1).optional(),
   grouped: z
     .boolean()
     .optional()
@@ -49,7 +52,7 @@ const listTasksInput = z.object({
 
 const taskRowSchema = z.object({
   id: z.string(),
-  linearIdentifier: z.string(),
+  linearIdentifier: z.string().nullable(),
   title: z.string(),
   status: taskStatusSchema,
   priority: z.enum(["NONE", "LOW", "MEDIUM", "HIGH", "URGENT"]),
@@ -63,6 +66,8 @@ const taskRowSchema = z.object({
   billable: z.boolean(),
   nonBillableReason: nonBillableReasonSchema.nullable(),
   nonBillableNote: z.string().nullable(),
+  source: z.enum(["LINEAR", "REGIE", "MANUAL"]),
+  externalRef: z.string().nullable(),
 })
 
 const listTasksOutput = paginatedOutputSchema(taskRowSchema).extend(
@@ -137,6 +142,8 @@ const TASK_ROW_SELECT = {
   billable: true,
   nonBillableReason: true,
   nonBillableNote: true,
+  source: true,
+  externalRef: true,
 } as const
 
 /**
@@ -165,6 +172,8 @@ export async function listTasks(
         ? { projectId: { in: args.projectIds } }
         : {}),
       ...(args.billable === undefined ? {} : { billable: args.billable }),
+      ...(args.source ? { source: args.source } : {}),
+      ...(args.externalRef ? { externalRef: args.externalRef } : {}),
       ...(args.grouped === undefined
         ? {}
         : args.grouped
@@ -222,6 +231,8 @@ export async function listTasks(
           t.nonBillableNote,
           NOTE_MAX_CHARS,
         ),
+        source: t.source,
+        externalRef: t.externalRef,
       })),
       nextCursor: result.nextCursor,
       hasMore: result.hasMore,
@@ -236,7 +247,8 @@ export async function listTasks(
  * Handler for the set_task_actual_days tool.
  *
  * Writes `actualDays` and nothing else: `estimate` is Linear-owned and would
- * be overwritten on the next sync, so this tool never touches it. Use
+ * be overwritten on the next sync, so this tool never touches it. Refused on
+ * a task with logged time entries, whose `actualDays` is derived from them. Use
  * `set_task_estimate` to change the estimate itself.
  *
  * @param userId - The resolved MCP principal.
@@ -252,9 +264,12 @@ export async function setTaskActualDays(
     async () => {
       const owned = await prisma.task.findFirst({
         where: { id: args.taskId, userId },
-        select: { id: true },
+        select: { id: true, _count: { select: { timeEntries: true } } },
       })
       if (!owned) throw mcpNotFound("Task")
+      if (owned._count.timeEntries > 0) {
+        throw new McpToolError(TIME_ENTRIES_OWN_ACTUAL_DAYS)
+      }
       const updated = await prisma.task.update({
         where: { id: args.taskId },
         data: { actualDays: args.actualDays },
@@ -339,6 +354,9 @@ export async function setTaskBillability(
  * two are briefly inconsistent but self-heal on the next sync, which is the
  * strictly safer failure mode of the two orderings.
  *
+ * A task that is not mirrored from Linear (source REGIE or MANUAL) has no
+ * issue to write to: its estimate is app-owned and written locally only.
+ *
  * Touches the Linear issue's `estimate` field only — never title,
  * description, state, assignee or labels, and never creates or deletes an
  * issue.
@@ -355,9 +373,19 @@ export async function setTaskEstimate(
   return runMcpTool({ userId, tool: "set_task_estimate", args }, async () => {
     const owned = await prisma.task.findFirst({
       where: { id: args.taskId, userId },
-      select: { id: true, linearIssueId: true },
+      select: { id: true, linearIssueId: true, source: true },
     })
     if (!owned) throw mcpNotFound("Task")
+
+    if (owned.source !== "LINEAR" || !owned.linearIssueId) {
+      const local = await prisma.task.update({
+        where: { id: owned.id },
+        data: { estimate: args.estimateDays },
+        select: { id: true, estimate: true },
+      })
+      return { id: local.id, estimate: decimalToNumber(local.estimate) }
+    }
+    const linearIssueId = owned.linearIssueId
 
     const userLinear = await getLinearClient(userId)
     if (!userLinear) {
@@ -365,7 +393,7 @@ export async function setTaskEstimate(
     }
 
     try {
-      await userLinear.client.updateIssue(owned.linearIssueId, {
+      await userLinear.client.updateIssue(linearIssueId, {
         estimate: args.estimateDays,
       })
     } catch (err) {
@@ -402,12 +430,12 @@ export function registerTaskTools(server: McpServer, userId: string): void {
     "list_tasks",
     {
       description:
-        `List tasks with billing state. Tasks are a MANUALLY-PULLED MIRROR ` +
-        `of Linear issues, not a live view — check the response's ` +
+        `List tasks with billing state. Tasks with source LINEAR are a ` +
+        `MANUALLY-PULLED MIRROR of Linear issues, not a live view — check the response's ` +
         `syncStale field; when true, the data may be out of date and you ` +
         `should call trigger_linear_sync (then poll get_linear_sync_status) ` +
         `before relying on these results, instead of retrying this call. ` +
-        `Filters: clientIds, projectIds, status, billable, grouped. ${PAGINATED_LIST_NOTE}`,
+        `Filters: clientIds, projectIds, status, billable, source, externalRef, grouped. ${PAGINATED_LIST_NOTE}`,
       inputSchema: listTasksInput,
       outputSchema: listTasksOutput,
       annotations: READ_ONLY_ANNOTATIONS,
@@ -418,7 +446,7 @@ export function registerTaskTools(server: McpServer, userId: string): void {
     "set_task_actual_days",
     {
       description:
-        "Set the real effort spent on a task in days (actualDays). Never touches the Linear-owned estimate.",
+        "Set the real effort spent on a task in days (actualDays). Never touches the Linear-owned estimate. Refused on a task with logged time (log_time owns its actualDays).",
       inputSchema: setTaskActualDaysInput,
       outputSchema: setTaskActualDaysOutput,
       annotations: writeAnnotations(true),
@@ -440,7 +468,7 @@ export function registerTaskTools(server: McpServer, userId: string): void {
     "set_task_estimate",
     {
       description:
-        "Set a task's estimate in days by writing it to the Linear issue first (via the app's own stored Linear credential, never the MCP bearer token), then mirroring it locally. Only the estimate field is touched on the Linear issue. If the Linear write fails the local value is left untouched, so it never silently diverges from Linear.",
+        "Set a task's estimate in days. For a task created outside Linear (source REGIE or MANUAL) the value is written locally only. Otherwise it is written to the Linear issue first (via the app's own stored Linear credential, never the MCP bearer token), then mirroring it locally. Only the estimate field is touched on the Linear issue. If the Linear write fails the local value is left untouched, so it never silently diverges from Linear.",
       inputSchema: setTaskEstimateInput,
       outputSchema: setTaskEstimateOutput,
       annotations: writeAnnotations(true),

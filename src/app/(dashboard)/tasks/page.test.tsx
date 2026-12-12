@@ -80,8 +80,9 @@ vi.mock("@/hooks/use-clients", () => ({
 }))
 
 vi.mock("@/hooks/use-projects", () => ({
-  useProjects: () => ({
+  useAllProjects: () => ({
     data: [{ id: "project-1", clientId: "client-1", name: "Refonte" }],
+    isComplete: true,
   }),
 }))
 

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { revalidateTag } from "next/cache"
 import { prisma } from "@/lib/db"
+import { taskReference } from "@/domain/tasks/reference"
 import {
   apiNotFound,
   apiServerError,
@@ -14,6 +15,7 @@ import { getInvoiceComputed, resolveLateFeePolicy } from "@/lib/payments"
 import { deferActivityLog } from "@/lib/activity"
 import { clientsTag } from "@/lib/data/clients"
 import { navTag } from "@/lib/data/nav"
+import { serializeProjectBilling } from "@/lib/data/projects"
 import { summarizeWorkload } from "@/domain/capacity/workload"
 import { buildMonthlyBuckets } from "@/domain/analytics/month-buckets"
 
@@ -207,6 +209,8 @@ export async function GET(_: Request, { params }: Params) {
         description: p.description,
         status: p.status,
         linearProjectId: p.linearProjectId,
+        source: p.source,
+        billing: serializeProjectBilling(p),
       })),
       linearMappings: c.linearMappings.map((m) => ({
         id: m.id,
@@ -215,7 +219,7 @@ export async function GET(_: Request, { params }: Params) {
       })),
       tasks: tasks.map((t) => ({
         id: t.id,
-        linearIdentifier: t.linearIdentifier,
+        linearIdentifier: taskReference(t),
         linearUrl: t.linearUrl,
         title: t.title,
         status: t.status,

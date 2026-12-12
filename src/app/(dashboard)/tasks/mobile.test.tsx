@@ -59,6 +59,10 @@ vi.mock("@/hooks/use-clients", () => ({
   }),
 }))
 
+vi.mock("@/hooks/use-projects", () => ({
+  useAllProjects: () => ({ data: [], isComplete: true }),
+}))
+
 vi.mock("@/components/providers/toast-provider", () => ({
   useToast: () => ({ toast: vi.fn() }),
 }))

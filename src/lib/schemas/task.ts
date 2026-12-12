@@ -1,5 +1,6 @@
 import { z } from "zod/v4"
 import { validateBillability } from "@/domain/tasks/billability"
+import { externalRefSchema } from "@/lib/schemas/project"
 
 export const taskStatusSchema = z.enum([
   "BACKLOG",
@@ -67,3 +68,31 @@ export type TaskBulkBillabilityInput = z.input<typeof taskBulkBillabilitySchema>
 export const taskBillableQuerySchema = z
   .enum(["true", "false"])
   .transform((v) => v === "true")
+
+/**
+ * Statuses a caller may set on a task that is not mirrored from Linear.
+ * DONE stays out because it means "invoiced" and only the invoice lifecycle
+ * sets it; CANCELED stays out because removing work is done in the app.
+ */
+export const localTaskStatusSchema = z.enum([
+  "BACKLOG",
+  "IN_PROGRESS",
+  "PENDING_INVOICE",
+])
+
+/**
+ * Creating a task that is NOT mirrored from Linear (Régie or manual). When
+ * `billable` is omitted the task inherits its project's billable flag.
+ */
+export const taskCreateSchema = z.object({
+  projectId: z.string().min(1),
+  title: z.string().trim().min(1).max(300),
+  description: z.string().max(20_000).nullish(),
+  status: localTaskStatusSchema.default("BACKLOG"),
+  estimateDays: z.number().min(0).max(9999.99).nullish(),
+  billable: z.boolean().optional(),
+  source: z.enum(["REGIE", "MANUAL"]).default("MANUAL"),
+  externalRef: externalRefSchema,
+})
+
+export type TaskCreateInput = z.input<typeof taskCreateSchema>
