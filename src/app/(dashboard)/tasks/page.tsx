@@ -18,7 +18,7 @@ import type { NonBillableReason } from "@/hooks/use-tasks"
 import { useLinearSyncProgress } from "@/hooks/use-linear-sync"
 import { useSettings } from "@/hooks/use-settings"
 import { useClients, useClientsBillable } from "@/hooks/use-clients"
-import { useProjects } from "@/hooks/use-projects"
+import { useAllProjects } from "@/hooks/use-projects"
 import { useInvoices } from "@/hooks/use-invoices"
 import { pipelineValueForTask } from "@/lib/billing-math"
 import { termsWithProject } from "@/domain/billing/effective"
@@ -83,7 +83,7 @@ export function DesktopTasksPage() {
 
   const { data: clients = [] } = useClients()
   const { data: billable } = useClientsBillable()
-  const { data: projects = [] } = useProjects()
+  const { data: projects } = useAllProjects()
   const { data: invoices = [] } = useInvoices()
   const { clientIds, projectIds, setSelection } = useTasksSelection(projects)
 

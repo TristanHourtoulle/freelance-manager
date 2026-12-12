@@ -53,28 +53,53 @@ export const recordSourceInputSchema = z.enum(["REGIE", "MANUAL"])
  * Creating a project that is NOT mirrored from Linear (Régie or manual). The
  * billing columns are optional overrides of the client's terms.
  */
-export const projectCreateSchema = z.object({
-  clientId: z.string().min(1),
-  name: z.string().trim().min(1).max(120),
-  key: z
-    .string()
-    .trim()
-    .min(1)
-    .max(12)
-    .regex(/^[A-Za-z0-9-]+$/, "Letters, digits and dashes only")
-    .transform((v) => v.toUpperCase())
-    .optional(),
-  description: z.string().max(5000).nullish(),
-  repoUrl: optionalUrl,
-  status: projectStatusSchema.default("ACTIVE"),
-  billingMode: z.enum(["DAILY", "FIXED", "HOURLY"]).nullish(),
-  rate: z.number().min(0).max(100_000).nullish(),
-  fixedPrice: z.number().min(0).max(10_000_000).nullish(),
-  billable: z.boolean().default(true),
-  hoursPerDay: z.number().gt(0).max(24).nullish(),
-  source: recordSourceInputSchema.default("MANUAL"),
-  externalRef: externalRefSchema,
-})
+export const projectCreateSchema = z
+  .object({
+    clientId: z.string().min(1),
+    name: z.string().trim().min(1).max(120),
+    key: z
+      .string()
+      .trim()
+      .min(1)
+      .max(12)
+      .regex(/^[A-Za-z0-9-]+$/, "Letters, digits and dashes only")
+      .transform((v) => v.toUpperCase())
+      .optional(),
+    description: z.string().max(5000).nullish(),
+    repoUrl: optionalUrl,
+    status: projectStatusSchema.default("ACTIVE"),
+    billingMode: z.enum(["DAILY", "FIXED", "HOURLY"]).nullish(),
+    rate: z.number().min(0).max(100_000).nullish(),
+    fixedPrice: z.number().min(0).max(10_000_000).nullish(),
+    billable: z.boolean().default(true),
+    hoursPerDay: z
+      .number()
+      .gt(0)
+      .max(24)
+      .nullish()
+      .describe("Hours in one billed day for DAILY billing only (default 8)"),
+    source: recordSourceInputSchema.default("MANUAL"),
+    externalRef: externalRefSchema,
+  })
+  .superRefine((value, ctx) => {
+    if (
+      (value.billingMode === "DAILY" || value.billingMode === "HOURLY") &&
+      value.rate == null
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["rate"],
+        message: "A DAILY or HOURLY billing override requires its own rate",
+      })
+    }
+    if (value.billingMode === "FIXED" && value.fixedPrice == null) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["fixedPrice"],
+        message: "A FIXED billing override requires its own fixedPrice",
+      })
+    }
+  })
 
 export type ProjectCreateInput = z.input<typeof projectCreateSchema>
 

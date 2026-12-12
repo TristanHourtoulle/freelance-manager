@@ -128,4 +128,37 @@ describe("PATCH /api/tasks/[id] (integration)", () => {
     })
     expect(untouched.actualDays).toBeNull()
   })
+
+  it("refuses a manual actualDays with 409 when the task has logged time", async () => {
+    const client = await makeClient(ctx.prisma, { userId: currentUser.id })
+    const project = await makeProject(ctx.prisma, {
+      userId: currentUser.id,
+      clientId: client.id,
+    })
+    const task = await makeTask(ctx.prisma, {
+      userId: currentUser.id,
+      clientId: client.id,
+      projectId: project.id,
+      actualDays: 0.5,
+    })
+    await ctx.prisma.timeEntry.create({
+      data: {
+        userId: currentUser.id,
+        taskId: task.id,
+        hours: 4,
+        date: new Date("2026-12-12T00:00:00.000Z"),
+      },
+    })
+
+    const { PATCH } = await import("./route")
+    const res = await PATCH(patchRequest({ actualDays: 3 }), {
+      params: Promise.resolve({ id: task.id }),
+    })
+
+    expect(res.status).toBe(409)
+    const untouched = await ctx.prisma.task.findUniqueOrThrow({
+      where: { id: task.id },
+    })
+    expect(Number(untouched.actualDays)).toBe(0.5)
+  })
 })

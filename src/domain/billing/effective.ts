@@ -1,11 +1,7 @@
 import type { BillingMode } from "@/generated/prisma/client"
+import { BILLED_HOURS_PER_DAY } from "@/lib/billing-math"
 
-/**
- * Hours in one billed day. Matches the HOURLY conversion of `lineFromTask`
- * (qty = days * 8), so hours logged on a task and hours billed from its
- * `actualDays` always agree.
- */
-export const DEFAULT_HOURS_PER_DAY = 8
+const ACTUAL_DAYS_DECIMALS = 5
 
 /**
  * Billing terms as stored on a client.
@@ -35,6 +31,7 @@ export interface EffectiveBilling {
   fixedPrice: number | null
   billable: boolean
   overridden: boolean
+  misconfigured: boolean
 }
 
 /**
@@ -42,8 +39,10 @@ export interface EffectiveBilling {
  *
  * Project fields override the client's when set. The rate and the fixed price
  * only fall back to the client's values while the effective mode is still the
- * client's mode: a project switched to HOURLY never inherits a daily rate, it
- * bills 0 until its own rate is set.
+ * client's mode. A DAILY or HOURLY mode override without its own rate never
+ * bills 0 and never borrows a rate in other units: it is ignored, the client's
+ * terms apply and `misconfigured` is true. The schema and a database check
+ * make that state impossible for rows written by the app.
  *
  * @param client - The client's stored terms.
  * @param project - The project's optional overrides, or null for none.
@@ -53,7 +52,12 @@ export function resolveEffectiveBilling(
   client: ClientBillingTerms,
   project?: ProjectBillingOverride | null,
 ): EffectiveBilling {
-  const billingMode = project?.billingMode ?? client.billingMode
+  const requested = project?.billingMode ?? client.billingMode
+  const misconfigured =
+    requested !== client.billingMode &&
+    requested !== "FIXED" &&
+    project?.rate == null
+  const billingMode = misconfigured ? client.billingMode : requested
   const sameMode = billingMode === client.billingMode
   const rate = project?.rate ?? (sameMode ? client.rate : 0)
   const fixedPrice =
@@ -69,21 +73,40 @@ export function resolveEffectiveBilling(
     fixedPrice,
     billable: project?.billable ?? true,
     overridden,
+    misconfigured,
   }
 }
 
 /**
- * Convert logged hours into billed days for a project.
+ * Convert a task's total logged hours into the days stored in `actualDays`.
  *
- * @param hours - Hours logged, strictly positive.
- * @param hoursPerDay - The project's working hours per day, or null for the
- *   default of {@link DEFAULT_HOURS_PER_DAY}.
- * @returns The equivalent number of days, rounded to the cent of a day.
+ * Always computed from the SUM of a task's entries, never accumulated entry
+ * by entry, so rounding can never drift (eight 1 h entries are exactly one
+ * day). The result keeps five decimals, enough for hours with two decimals
+ * divided by 8 to stay exact, so HOURLY lines (days * 8) bill exactly the
+ * hours logged.
+ *
+ * The project's `hoursPerDay` only applies when the work is billed DAILY (a
+ * 7 h day bills one day of TJM). Any other mode uses
+ * {@link BILLED_HOURS_PER_DAY}, the factor HOURLY lines bill with, so 7 h
+ * logged can never become 8 h billed.
+ *
+ * @param totalHours - Sum of the task's logged hours.
+ * @param terms - The effective billing mode and the project's hours per day.
+ * @returns The equivalent number of days, rounded to five decimals.
  */
-export function hoursToDays(hours: number, hoursPerDay: number | null): number {
+export function loggedHoursToDays(
+  totalHours: number,
+  terms: { billingMode: BillingMode; hoursPerDay: number | null },
+): number {
   const perDay =
-    hoursPerDay != null && hoursPerDay > 0 ? hoursPerDay : DEFAULT_HOURS_PER_DAY
-  return Math.round((hours / perDay) * 100) / 100
+    terms.billingMode === "DAILY" &&
+    terms.hoursPerDay != null &&
+    terms.hoursPerDay > 0
+      ? terms.hoursPerDay
+      : BILLED_HOURS_PER_DAY
+  const factor = 10 ** ACTUAL_DAYS_DECIMALS
+  return Math.round((totalHours / perDay) * factor) / factor
 }
 
 type NumericLike = number | { toString(): string } | null

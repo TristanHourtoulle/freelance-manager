@@ -303,7 +303,7 @@ describe("POST /mcp (integration)", () => {
         source: "REGIE",
         rate: 650,
       })
-      expect(task).toMatchObject({ created: true, identifier: "JA-1" })
+      expect(task).toMatchObject({ created: true, identifier: "JA-R1" })
       expect(entry).toMatchObject({ created: true, taskActualDays: 0.5 })
       expect(replay).toMatchObject({ created: false, taskActualDays: 0.5 })
       expect(status).toMatchObject({ status: "PENDING_INVOICE" })

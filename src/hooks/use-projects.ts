@@ -5,6 +5,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query"
+import { useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { api } from "@/lib/api-client"
 import { qk, STALE_TIME } from "@/hooks/query-keys"
@@ -52,6 +53,40 @@ export function useProjects() {
     select: (d) => d.pages.flatMap((p) => p.data),
     staleTime: STALE_TIME.hour,
   })
+}
+
+const NO_PROJECTS: ProjectDTO[] = []
+
+/**
+ * Every project of the user, following all pages of `/api/projects`.
+ *
+ * Used where a missing project would silently fall back to the client's
+ * billing terms (the invoice builder, task values): one page of 50 is never
+ * enough to resolve a project's billing override.
+ *
+ * @returns The projects loaded so far, and whether every page is in (or the
+ *   query failed, so callers stop waiting and fall back to client terms).
+ */
+export function useAllProjects(): {
+  data: ProjectDTO[]
+  isComplete: boolean
+} {
+  const {
+    data,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+    isSuccess,
+    isError,
+  } = useProjects()
+  const loaded = data?.length ?? 0
+  useEffect(() => {
+    if (hasNextPage && !isFetchingNextPage) void fetchNextPage()
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, loaded])
+  return {
+    data: data ?? NO_PROJECTS,
+    isComplete: isError || (isSuccess && !hasNextPage),
+  }
 }
 
 /**

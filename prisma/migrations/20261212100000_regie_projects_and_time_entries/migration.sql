@@ -28,6 +28,24 @@ ALTER TABLE "tasks" ADD CONSTRAINT "tasks_linear_source_check"
   CHECK ("source" <> 'LINEAR' OR ("linearIssueId" IS NOT NULL AND "linearIdentifier" IS NOT NULL));
 ALTER TABLE "projects" ADD CONSTRAINT "projects_hours_per_day_check"
   CHECK ("hoursPerDay" IS NULL OR ("hoursPerDay" > 0 AND "hoursPerDay" <= 24));
+-- A billing-mode override always carries its own price, so a project can
+-- never bill 0 or borrow a rate in other units.
+ALTER TABLE "projects" ADD CONSTRAINT "projects_billing_override_check"
+  CHECK (
+    "billingMode" IS NULL
+    OR ("billingMode" = 'FIXED' AND "fixedPrice" IS NOT NULL)
+    OR ("billingMode" <> 'FIXED' AND "rate" IS NOT NULL)
+  );
+
+-- Identifiers of tasks created outside Linear (<KEY>-R<n>) are unique per
+-- project, which makes their generation race-safe.
+CREATE UNIQUE INDEX "tasks_projectId_local_identifier_key"
+  ON "tasks"("projectId", "linearIdentifier")
+  WHERE "source" <> 'LINEAR';
+
+-- Logged time keeps exact days: hours with two decimals divided by 8 need
+-- five decimals. Widening only, no existing value changes.
+ALTER TABLE "tasks" ALTER COLUMN "actualDays" TYPE DECIMAL(9,5);
 
 CREATE TABLE "time_entries" (
     "id" TEXT NOT NULL,

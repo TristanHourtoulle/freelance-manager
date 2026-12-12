@@ -5,6 +5,7 @@ import { registerProjectTools } from "@/lib/mcp/tools/projects"
 import { registerTaskTools } from "@/lib/mcp/tools/tasks"
 import { registerProjectWriteTools } from "@/lib/mcp/tools/projects-write"
 import { registerTaskWriteTools } from "@/lib/mcp/tools/tasks-write"
+import { registerTimeEntryTools } from "@/lib/mcp/tools/time-entries"
 import { registerTaskGroupTools } from "@/lib/mcp/tools/task-groups"
 import { registerInvoiceTools } from "@/lib/mcp/tools/invoices"
 import { registerInvoiceWriteTools } from "@/lib/mcp/tools/invoices-write"
@@ -49,6 +50,7 @@ export function registerMcpTools(server: McpServer, userId: string): void {
   registerTaskTools(server, userId)
   registerProjectWriteTools(server, userId)
   registerTaskWriteTools(server, userId)
+  registerTimeEntryTools(server, userId)
   registerTaskGroupTools(server, userId)
   registerInvoiceTools(server, userId)
   registerInvoiceWriteTools(server, userId)

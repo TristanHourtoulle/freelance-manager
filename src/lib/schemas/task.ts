@@ -88,13 +88,6 @@ export const taskCreateSchema = z.object({
   projectId: z.string().min(1),
   title: z.string().trim().min(1).max(300),
   description: z.string().max(20_000).nullish(),
-  identifier: z
-    .string()
-    .trim()
-    .min(1)
-    .max(40)
-    .regex(/^[\w.-]+$/, "Letters, digits, dots, dashes and underscores only")
-    .optional(),
   status: localTaskStatusSchema.default("BACKLOG"),
   estimateDays: z.number().min(0).max(9999.99).nullish(),
   billable: z.boolean().optional(),

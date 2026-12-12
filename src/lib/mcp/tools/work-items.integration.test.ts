@@ -17,6 +17,7 @@ import {
 } from "@/test/integration/db"
 import {
   makeClient,
+  makeInvoice,
   makeLinearMapping,
   makeProject,
   makeTask,
@@ -54,9 +55,10 @@ vi.mock("@linear/sdk", () => ({
 }))
 
 import { createProject } from "@/lib/mcp/tools/projects-write"
-import { createTask, logTime, setTaskStatus } from "@/lib/mcp/tools/tasks-write"
+import { createTask, setTaskStatus } from "@/lib/mcp/tools/tasks-write"
+import { logTime } from "@/lib/mcp/tools/time-entries"
 import { listProjects } from "@/lib/mcp/tools/projects"
-import { listTasks } from "@/lib/mcp/tools/tasks"
+import { listTasks, setTaskActualDays } from "@/lib/mcp/tools/tasks"
 import { syncLinearTasks } from "@/lib/linear"
 
 beforeAll(() => {
@@ -208,7 +210,7 @@ describe("create_task", () => {
 
     expect(task).toMatchObject({
       billable: false,
-      identifier: "JA-1",
+      identifier: "JA-R1",
       created: true,
     })
     const stored = await ctx.prisma.task.findUniqueOrThrow({
@@ -237,9 +239,48 @@ describe("create_task", () => {
       await createTask(userId, taskArgs(project.id)),
     )
 
-    expect(second.identifier).toBe("JA-2")
+    expect(second.identifier).toBe("JA-R2")
     expect(replay.created).toBe(false)
     expect(await ctx.prisma.task.count()).toBe(2)
+  })
+
+  it("should give distinct identifiers to tasks created concurrently", async () => {
+    const { userId, clientId } = await seedClient()
+    const project = content<ProjectOut>(
+      await createProject(userId, projectArgs(clientId)),
+    )
+
+    const results = await Promise.all(
+      Array.from({ length: 5 }, (_, i) =>
+        createTask(
+          userId,
+          taskArgs(project.id, { externalRef: `regie:task:c${i}` }),
+        ),
+      ),
+    )
+
+    const identifiers = results.map((r) => content<TaskOut>(r).identifier)
+    expect(new Set(identifiers).size).toBe(5)
+    expect(identifiers.every((id) => /^JA-R\d+$/.test(id ?? ""))).toBe(true)
+  })
+
+  it("should never reuse an identifier already taken by a Linear issue", async () => {
+    const { userId, clientId } = await seedClient()
+    const project = content<ProjectOut>(
+      await createProject(userId, projectArgs(clientId)),
+    )
+    await makeTask(ctx.prisma, {
+      userId,
+      clientId,
+      projectId: project.id,
+      linearIdentifier: "JA-1",
+    })
+
+    const task = content<TaskOut>(
+      await createTask(userId, taskArgs(project.id)),
+    )
+
+    expect(task.identifier).toBe("JA-R1")
   })
 
   it("should refuse a project that belongs to another user", async () => {
@@ -252,6 +293,26 @@ describe("create_task", () => {
     const result = await createTask(other.id, taskArgs(project.id))
 
     expect(result.isError).toBe(true)
+  })
+})
+
+describe("project billing override check", () => {
+  it("should refuse a stored mode override without its own price", async () => {
+    const { userId, clientId } = await seedClient()
+
+    await expect(
+      ctx.prisma.project.create({
+        data: {
+          userId,
+          clientId,
+          name: "Broken",
+          key: "BR",
+          source: "MANUAL",
+          externalRef: "manual:broken",
+          billingMode: "HOURLY",
+        },
+      }),
+    ).rejects.toThrow()
   })
 })
 
@@ -330,21 +391,158 @@ describe("log_time", () => {
     expect(Number(stored.actualDays)).toBe(1)
   })
 
-  it("should add to an actualDays already set on a Linear task", async () => {
+  it("should make eight one-hour entries exactly one day", async () => {
+    const { userId, clientId } = await seedClient()
+    const project = content<ProjectOut>(
+      await createProject(userId, projectArgs(clientId)),
+    )
+    const task = content<TaskOut>(
+      await createTask(userId, taskArgs(project.id)),
+    )
+
+    for (let i = 0; i < 8; i++) {
+      await logTime(
+        userId,
+        entryArgs({
+          taskId: task.id,
+          hours: 1,
+          externalRef: `regie:time:h${i}`,
+        }),
+      )
+    }
+
+    const stored = await ctx.prisma.task.findUniqueOrThrow({
+      where: { id: task.id },
+    })
+    expect(Number(stored.actualDays)).toBe(1)
+  })
+
+  it("should bill exactly the logged hours on an HOURLY project, whatever its hours per day", async () => {
+    const { userId, clientId } = await seedClient()
+    const project = content<ProjectOut>(
+      await createProject(
+        userId,
+        projectArgs(clientId, {
+          billingMode: "HOURLY",
+          rate: 90,
+          hoursPerDay: 7,
+        }),
+      ),
+    )
+    const task = content<TaskOut>(
+      await createTask(userId, taskArgs(project.id)),
+    )
+
+    const one = content<EntryOut>(
+      await logTime(userId, entryArgs({ taskId: task.id, hours: 1 })),
+    )
+    const seven = content<EntryOut>(
+      await logTime(
+        userId,
+        entryArgs({ taskId: task.id, hours: 6, externalRef: "regie:time:2" }),
+      ),
+    )
+
+    expect((one.taskActualDays ?? 0) * 8).toBe(1)
+    expect((seven.taskActualDays ?? 0) * 8).toBe(7)
+  })
+
+  it("should count every entry when different entries race", async () => {
+    const { userId, clientId } = await seedClient()
+    const project = content<ProjectOut>(
+      await createProject(userId, projectArgs(clientId)),
+    )
+    const task = content<TaskOut>(
+      await createTask(userId, taskArgs(project.id)),
+    )
+
+    await Promise.all(
+      Array.from({ length: 4 }, (_, i) =>
+        logTime(
+          userId,
+          entryArgs({
+            taskId: task.id,
+            hours: 2,
+            externalRef: `regie:time:r${i}`,
+          }),
+        ),
+      ),
+    )
+
+    const stored = await ctx.prisma.task.findUniqueOrThrow({
+      where: { id: task.id },
+    })
+    expect(Number(stored.actualDays)).toBe(1)
+  })
+
+  it("should refuse a Linear task", async () => {
     const { userId, clientId } = await seedClient()
     const project = await makeProject(ctx.prisma, { userId, clientId })
     const task = await makeTask(ctx.prisma, {
       userId,
       clientId,
       projectId: project.id,
-      actualDays: 2,
     })
 
-    const entry = content<EntryOut>(
+    const result = await logTime(userId, entryArgs({ taskId: task.id }))
+
+    expect(result.isError).toBe(true)
+    expect(await ctx.prisma.timeEntry.count()).toBe(0)
+  })
+
+  it("should refuse an invoiced task", async () => {
+    const { userId, clientId } = await seedClient()
+    const project = content<ProjectOut>(
+      await createProject(userId, projectArgs(clientId)),
+    )
+    const task = content<TaskOut>(
+      await createTask(userId, taskArgs(project.id)),
+    )
+    const invoice = await makeInvoice(ctx.prisma, { userId, clientId })
+    await ctx.prisma.task.update({
+      where: { id: task.id },
+      data: { invoiceId: invoice.id, status: "DONE" },
+    })
+
+    const result = await logTime(userId, entryArgs({ taskId: task.id }))
+
+    expect(result.isError).toBe(true)
+    expect(await ctx.prisma.timeEntry.count()).toBe(0)
+  })
+
+  it("should refuse a task whose actualDays was set by hand", async () => {
+    const { userId, clientId } = await seedClient()
+    const project = content<ProjectOut>(
+      await createProject(userId, projectArgs(clientId)),
+    )
+    const task = content<TaskOut>(
+      await createTask(userId, taskArgs(project.id)),
+    )
+    await setTaskActualDays(userId, { taskId: task.id, actualDays: 3 })
+
+    const result = await logTime(userId, entryArgs({ taskId: task.id }))
+
+    expect(result.isError).toBe(true)
+    const stored = await ctx.prisma.task.findUniqueOrThrow({
+      where: { id: task.id },
+    })
+    expect(Number(stored.actualDays)).toBe(3)
+  })
+
+  it("should return the estimate next to the logged days", async () => {
+    const { userId, clientId } = await seedClient()
+    const project = content<ProjectOut>(
+      await createProject(userId, projectArgs(clientId)),
+    )
+    const task = content<TaskOut>(
+      await createTask(userId, taskArgs(project.id, { estimateDays: 2 })),
+    )
+
+    const entry = content<EntryOut & { taskEstimate: number | null }>(
       await logTime(userId, entryArgs({ taskId: task.id, hours: 4 })),
     )
 
-    expect(entry.taskActualDays).toBe(2.5)
+    expect(entry).toMatchObject({ taskActualDays: 0.5, taskEstimate: 2 })
   })
 
   it("should refuse a task of another user", async () => {
@@ -361,6 +559,30 @@ describe("log_time", () => {
 
     expect(result.isError).toBe(true)
     expect(await ctx.prisma.timeEntry.count()).toBe(0)
+  })
+})
+
+describe("set_task_actual_days", () => {
+  it("should refuse a task that has logged time, so history and actualDays agree", async () => {
+    const { userId, clientId } = await seedClient()
+    const project = content<ProjectOut>(
+      await createProject(userId, projectArgs(clientId)),
+    )
+    const task = content<TaskOut>(
+      await createTask(userId, taskArgs(project.id)),
+    )
+    await logTime(userId, entryArgs({ taskId: task.id, hours: 4 }))
+
+    const result = await setTaskActualDays(userId, {
+      taskId: task.id,
+      actualDays: 5,
+    })
+
+    expect(result.isError).toBe(true)
+    const stored = await ctx.prisma.task.findUniqueOrThrow({
+      where: { id: task.id },
+    })
+    expect(Number(stored.actualDays)).toBe(0.5)
   })
 })
 

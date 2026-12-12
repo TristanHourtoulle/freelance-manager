@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
+import { BILLED_HOURS_PER_DAY } from "@/lib/billing-math"
 import {
-  DEFAULT_HOURS_PER_DAY,
-  hoursToDays,
+  loggedHoursToDays,
   resolveEffectiveBilling,
   taskBillingTerms,
 } from "@/domain/billing/effective"
@@ -20,6 +20,7 @@ describe("resolveEffectiveBilling", () => {
       fixedPrice: null,
       billable: true,
       overridden: false,
+      misconfigured: false,
     })
   })
 
@@ -47,13 +48,17 @@ describe("resolveEffectiveBilling", () => {
     })
   })
 
-  it("should not inherit the client's rate when the project changes the mode", () => {
+  it("should ignore a mode override that comes without a rate instead of billing 0", () => {
     const result = resolveEffectiveBilling(DAILY_CLIENT, {
       billingMode: "HOURLY",
       rate: null,
       fixedPrice: null,
     })
-    expect(result).toMatchObject({ billingMode: "HOURLY", rate: 0 })
+    expect(result).toMatchObject({
+      billingMode: "DAILY",
+      rate: 500,
+      misconfigured: true,
+    })
   })
 
   it("should use the project's mode and rate together", () => {
@@ -114,23 +119,50 @@ describe("resolveEffectiveBilling", () => {
   })
 })
 
-describe("hoursToDays", () => {
-  it("should use the default hours per day when none is set", () => {
-    expect(hoursToDays(DEFAULT_HOURS_PER_DAY, null)).toBe(1)
-    expect(hoursToDays(4, null)).toBe(0.5)
+describe("loggedHoursToDays", () => {
+  it("should make eight one-hour entries exactly one day", () => {
+    const total = Array.from({ length: 8 }, () => 1).reduce((a, b) => a + b, 0)
+    expect(
+      loggedHoursToDays(total, { billingMode: "HOURLY", hoursPerDay: null }),
+    ).toBe(1)
   })
 
-  it("should use the project's hours per day when set", () => {
-    expect(hoursToDays(7, 7)).toBe(1)
-    expect(hoursToDays(3.5, 7)).toBe(0.5)
+  it("should keep one hour exact so HOURLY bills exactly one hour", () => {
+    const days = loggedHoursToDays(1, {
+      billingMode: "HOURLY",
+      hoursPerDay: null,
+    })
+    expect(days).toBe(0.125)
+    expect(days * BILLED_HOURS_PER_DAY).toBe(1)
   })
 
-  it("should round to the cent of a day", () => {
-    expect(hoursToDays(1, 7)).toBe(0.14)
+  it("should ignore the project's hours per day for HOURLY billing", () => {
+    const days = loggedHoursToDays(7, { billingMode: "HOURLY", hoursPerDay: 7 })
+    expect(days * BILLED_HOURS_PER_DAY).toBe(7)
   })
 
-  it("should fall back to the default for a non-positive hours per day", () => {
-    expect(hoursToDays(8, 0)).toBe(1)
+  it("should use the project's hours per day for DAILY billing", () => {
+    expect(loggedHoursToDays(7, { billingMode: "DAILY", hoursPerDay: 7 })).toBe(
+      1,
+    )
+    expect(
+      loggedHoursToDays(3.5, { billingMode: "DAILY", hoursPerDay: 7 }),
+    ).toBe(0.5)
+  })
+
+  it("should default DAILY to the billed hours per day", () => {
+    expect(
+      loggedHoursToDays(4, { billingMode: "DAILY", hoursPerDay: null }),
+    ).toBe(0.5)
+  })
+
+  it("should round to the column precision of five decimals", () => {
+    expect(loggedHoursToDays(1, { billingMode: "DAILY", hoursPerDay: 7 })).toBe(
+      0.14286,
+    )
+    expect(
+      loggedHoursToDays(0.01, { billingMode: "HOURLY", hoursPerDay: null }),
+    ).toBe(0.00125)
   })
 })
 

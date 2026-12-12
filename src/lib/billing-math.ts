@@ -1,6 +1,13 @@
 import type { BillingMode } from "@/generated/prisma/client"
 
 /**
+ * Hours in one billed day. HOURLY lines bill `days * BILLED_HOURS_PER_DAY`
+ * hours, and logged hours become days with the same factor, so the hours
+ * billed always equal the hours logged.
+ */
+export const BILLED_HOURS_PER_DAY = 8
+
+/**
  * Build the (qty, rate) pair for an invoice line generated from a task.
  *
  * - DAILY:  qty = task.estimate (days),         rate = client.rate (€/day)
@@ -18,7 +25,8 @@ export function lineFromTask(opts: {
 }): { qty: number; rate: number } {
   const est = opts.estimateDays ?? 1
   if (opts.billingMode === "DAILY") return { qty: est, rate: opts.rate }
-  if (opts.billingMode === "HOURLY") return { qty: est * 8, rate: opts.rate }
+  if (opts.billingMode === "HOURLY")
+    return { qty: est * BILLED_HOURS_PER_DAY, rate: opts.rate }
   return { qty: 1, rate: 0 }
 }
 

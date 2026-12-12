@@ -357,7 +357,7 @@ model Task {
   status      TaskStatus   @default(BACKLOG)
   priority    TaskPriority @default(NONE)
   estimate    Decimal?     @db.Decimal(6, 2)
-  actualDays  Decimal?     @db.Decimal(6, 2)
+  actualDays  Decimal?     @db.Decimal(9, 5)
 
   billable          Boolean            @default(true)
   nonBillableReason NonBillableReason?
@@ -400,8 +400,9 @@ model Task {
 // ---------- Time entry ----------
 //
 // Logged effort on a task, kept as a readable history for invoices. Each
-// entry also increments `Task.actualDays` (hours / project hours per day) so
-// the existing invoice code keeps reading a single number.
+// entry recomputes `Task.actualDays` from the SUM of the task's hours (see
+// `loggedHoursToDays`) so the existing invoice code keeps reading a single
+// number, with no per-entry rounding drift.
 
 model TimeEntry {
   id          String   @id @default(cuid())

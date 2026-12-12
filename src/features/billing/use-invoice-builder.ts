@@ -16,7 +16,7 @@ import type { InvoiceDetail, InvoiceKind } from "@/domain/billing/types"
 import type { InvoiceCreateInput } from "@/lib/schemas/invoice"
 import { useClients } from "@/hooks/use-clients"
 import { useTasks, type TaskDTO } from "@/hooks/use-tasks"
-import { useProjects } from "@/hooks/use-projects"
+import { useAllProjects } from "@/hooks/use-projects"
 import { resolveEffectiveBilling } from "@/domain/billing/effective"
 import { useSettings } from "@/hooks/use-settings"
 import { useCreateInvoice, useUpdateInvoice } from "@/hooks/use-invoices"
@@ -113,7 +113,7 @@ export function useInvoiceBuilder(
 
   const { data: clients = [] } = useClients()
   const { data: tasks = [] } = useTasks()
-  const { data: projects = [] } = useProjects()
+  const { data: projects, isComplete: projectsComplete } = useAllProjects()
   const { data: settings } = useSettings()
   const { data: pendingTaskGroups = [], isPending: taskGroupsPending } =
     useTaskGroups({ status: "pending" })
@@ -176,6 +176,7 @@ export function useInvoiceBuilder(
     editInvoice?.status ?? "DRAFT",
   )
 
+  const seededKeyRef = useRef<string | null>(null)
   const dueDateEditedRef = useRef(false)
   const defaultDueDateAppliedRef = useRef(false)
   const dirtyFieldsRef = useRef<Set<EditSyncField>>(new Set())
@@ -304,6 +305,7 @@ export function useInvoiceBuilder(
   useEffect(() => {
     if (isEdit) return
     if (!client || preselectedKey === "|") return
+    if (!projectsComplete || seededKeyRef.current === preselectedKey) return
     const selectedGroups = pendingTaskGroups.filter((group) =>
       preselectedTaskGroupIds?.includes(group.id),
     )
@@ -327,12 +329,17 @@ export function useInvoiceBuilder(
         )
       }
     }
+    let allFound = true
     for (const tid of preselectedTaskIds ?? []) {
       if (groupedTaskIds.has(tid)) continue
       const t = tasks.find((x) => x.id === tid)
-      if (!t) continue
+      if (!t) {
+        allFound = false
+        continue
+      }
       seeded.push(buildTaskLine(newLineId(), termsForTask(t) ?? client, t))
     }
+    if (allFound) seededKeyRef.current = preselectedKey
     setGroups(selectedGroups.map(({ id, name }) => ({ id, name })))
     setLines(seeded)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -342,7 +349,7 @@ export function useInvoiceBuilder(
     preselectedKey,
     tasks,
     pendingTaskGroups,
-    projects.length,
+    projectsComplete,
   ])
 
   const eligibleTasks = useMemo(

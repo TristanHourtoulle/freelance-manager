@@ -158,8 +158,8 @@ export function registerProjectWriteTools(
       description:
         "Create a project for a client that is NOT mirrored from Linear (source REGIE or MANUAL). " +
         "Idempotent by externalRef: calling again with the same externalRef returns the existing project with created=false and writes nothing. " +
-        "billingMode, rate and fixedPrice override the client's terms for this project's work; leave them out to use the client's. " +
-        "billable=false makes every task created in it non-billable by default. hoursPerDay (default 8) converts logged hours into days.",
+        "billingMode, rate and fixedPrice override the client's terms for this project's work; leave them out to use the client's. A DAILY or HOURLY override requires its rate, a FIXED one its fixedPrice. " +
+        "billable=false makes every task created in it non-billable by default. hoursPerDay is the length of a billed day for DAILY billing only (default 8); HOURLY always bills exactly the hours logged.",
       inputSchema: projectCreateSchema,
       outputSchema: createProjectOutput,
       annotations: writeAnnotations(true),

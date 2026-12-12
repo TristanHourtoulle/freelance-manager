@@ -4,6 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import type { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/db"
+import { TIME_ENTRIES_OWN_ACTUAL_DAYS } from "@/domain/tasks/time-entries"
 import { decimalToNumber } from "@/lib/api"
 import { getLinearClient } from "@/lib/linear"
 import { nonBillableReasonSchema, taskStatusSchema } from "@/lib/schemas/task"
@@ -246,7 +247,8 @@ export async function listTasks(
  * Handler for the set_task_actual_days tool.
  *
  * Writes `actualDays` and nothing else: `estimate` is Linear-owned and would
- * be overwritten on the next sync, so this tool never touches it. Use
+ * be overwritten on the next sync, so this tool never touches it. Refused on
+ * a task with logged time entries, whose `actualDays` is derived from them. Use
  * `set_task_estimate` to change the estimate itself.
  *
  * @param userId - The resolved MCP principal.
@@ -262,9 +264,12 @@ export async function setTaskActualDays(
     async () => {
       const owned = await prisma.task.findFirst({
         where: { id: args.taskId, userId },
-        select: { id: true },
+        select: { id: true, _count: { select: { timeEntries: true } } },
       })
       if (!owned) throw mcpNotFound("Task")
+      if (owned._count.timeEntries > 0) {
+        throw new McpToolError(TIME_ENTRIES_OWN_ACTUAL_DAYS)
+      }
       const updated = await prisma.task.update({
         where: { id: args.taskId },
         data: { actualDays: args.actualDays },
@@ -441,7 +446,7 @@ export function registerTaskTools(server: McpServer, userId: string): void {
     "set_task_actual_days",
     {
       description:
-        "Set the real effort spent on a task in days (actualDays). Never touches the Linear-owned estimate.",
+        "Set the real effort spent on a task in days (actualDays). Never touches the Linear-owned estimate. Refused on a task with logged time (log_time owns its actualDays).",
       inputSchema: setTaskActualDaysInput,
       outputSchema: setTaskActualDaysOutput,
       annotations: writeAnnotations(true),

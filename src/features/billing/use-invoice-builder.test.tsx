@@ -70,6 +70,7 @@ const h = vi.hoisted(() => {
     client,
     tasks,
     projects: [] as unknown[],
+    projectsComplete: true,
     taskGroup,
     taskGroups: [taskGroup],
     createMutate: vi.fn(),
@@ -85,7 +86,7 @@ vi.mock("@/components/providers/toast-provider", () => ({
   useToast: () => ({ toast: vi.fn() }),
 }))
 vi.mock("@/hooks/use-projects", () => ({
-  useProjects: () => ({ data: h.projects }),
+  useAllProjects: () => ({ data: h.projects, isComplete: h.projectsComplete }),
 }))
 vi.mock("@/hooks/use-settings", () => ({
   useSettings: () => ({ data: undefined }),
@@ -142,6 +143,48 @@ describe("useInvoiceBuilder project billing overrides", () => {
       ])
     } finally {
       h.projects = []
+    }
+  })
+})
+
+describe("useInvoiceBuilder project loading", () => {
+  it("waits for every project before seeding, then never re-seeds over edits", () => {
+    h.projectsComplete = false
+    try {
+      const { result, rerender } = renderHook(() =>
+        useInvoiceBuilder({
+          mode: "create",
+          preselectedTaskIds: PRE_T1,
+          initialClientId: "c1",
+        }),
+      )
+      expect(result.current.lines).toEqual([])
+
+      h.projectsComplete = true
+      rerender()
+      expect(result.current.lines).toHaveLength(1)
+      const lineId = result.current.lines[0]!.id
+      act(() => {
+        result.current.updateLine(lineId, { rate: 999 })
+      })
+
+      h.projects = [
+        {
+          id: "p1",
+          billing: {
+            billingMode: null,
+            rate: 650,
+            fixedPrice: null,
+            billable: true,
+            hoursPerDay: null,
+          },
+        },
+      ]
+      rerender()
+      expect(result.current.lines[0]).toMatchObject({ id: lineId, rate: 999 })
+    } finally {
+      h.projects = []
+      h.projectsComplete = true
     }
   })
 })

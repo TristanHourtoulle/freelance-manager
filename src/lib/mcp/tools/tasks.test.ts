@@ -115,7 +115,10 @@ describe("listTasks", () => {
 
 describe("setTaskActualDays", () => {
   it("writes actualDays and nothing else — estimate can never be written", async () => {
-    prismaMock.task.findFirst.mockResolvedValue({ id: "task-1" })
+    prismaMock.task.findFirst.mockResolvedValue({
+      id: "task-1",
+      _count: { timeEntries: 0 },
+    })
     prismaMock.task.update.mockResolvedValue({
       id: "task-1",
       actualDays: 2,
@@ -152,7 +155,10 @@ describe("setTaskActualDays", () => {
   })
 
   it("writes an audit row for the call", async () => {
-    prismaMock.task.findFirst.mockResolvedValue({ id: "task-1" })
+    prismaMock.task.findFirst.mockResolvedValue({
+      id: "task-1",
+      _count: { timeEntries: 0 },
+    })
     prismaMock.task.update.mockResolvedValue({
       id: "task-1",
       actualDays: 2,
@@ -183,7 +189,10 @@ describe("setTaskBillability", () => {
   })
 
   it("applies the canonical billability patch for an owned task", async () => {
-    prismaMock.task.findFirst.mockResolvedValue({ id: "task-1" })
+    prismaMock.task.findFirst.mockResolvedValue({
+      id: "task-1",
+      _count: { timeEntries: 0 },
+    })
     prismaMock.task.update.mockResolvedValue({
       id: "task-1",
       billable: false,

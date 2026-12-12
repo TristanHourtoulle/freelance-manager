@@ -45,6 +45,32 @@ describe("projectCreateSchema", () => {
     ).toBe(false)
   })
 
+  it("should require a rate when overriding with DAILY or HOURLY", () => {
+    expect(
+      projectCreateSchema.safeParse({ ...base, billingMode: "HOURLY" }).success,
+    ).toBe(false)
+    expect(
+      projectCreateSchema.safeParse({
+        ...base,
+        billingMode: "HOURLY",
+        rate: 90,
+      }).success,
+    ).toBe(true)
+  })
+
+  it("should require a fixed price when overriding with FIXED", () => {
+    expect(
+      projectCreateSchema.safeParse({ ...base, billingMode: "FIXED" }).success,
+    ).toBe(false)
+    expect(
+      projectCreateSchema.safeParse({
+        ...base,
+        billingMode: "FIXED",
+        fixedPrice: 4000,
+      }).success,
+    ).toBe(true)
+  })
+
   it("should reject a LINEAR source", () => {
     expect(
       projectCreateSchema.safeParse({ ...base, source: "LINEAR" }).success,
@@ -73,6 +99,11 @@ describe("taskCreateSchema", () => {
     const parsed = taskCreateSchema.parse(base)
     expect(parsed.status).toBe("BACKLOG")
     expect(parsed.billable).toBeUndefined()
+  })
+
+  it("should not accept a caller-chosen identifier", () => {
+    const parsed = taskCreateSchema.parse({ ...base, identifier: "TRI-1" })
+    expect(parsed).not.toHaveProperty("identifier")
   })
 
   it("should refuse DONE, which only the invoice lifecycle sets", () => {
