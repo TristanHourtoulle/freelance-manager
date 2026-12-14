@@ -1,16 +1,29 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
-import { taskReference } from "@/domain/tasks/reference"
+import { serializeTask } from "@/lib/data/task-dto"
 import {
+  apiBadRequest,
+  apiConflict,
+  apiNotFound,
   apiServerError,
+  apiServiceUnavailable,
   apiUnauthorized,
+  requireSameOrigin,
   buildPagedResponse,
-  decimalToNumber,
   getAuthUser,
   parsePagination,
   parseSearchQuery,
 } from "@/lib/api"
-import { taskBillableQuerySchema } from "@/lib/schemas/task"
+import {
+  taskBillableQuerySchema,
+  taskCreateBodySchema,
+} from "@/lib/schemas/task"
+import {
+  createLocalTask,
+  TaskExternalRefConflictError,
+  TaskIdentifierAllocationError,
+  TaskProjectNotFoundError,
+} from "@/lib/data/task-create"
 import {
   taskCountsQuerySchema,
   taskIdListParamSchema,
@@ -133,29 +146,68 @@ export async function GET(req: Request) {
 
     const paged = buildPagedResponse(rows, limit)
     return NextResponse.json({
-      data: paged.data.map((t) => ({
-        id: t.id,
-        linearIssueId: t.linearIssueId,
-        linearIdentifier: taskReference(t),
-        linearUrl: t.linearUrl,
-        title: t.title,
-        status: t.status,
-        priority: t.priority,
-        estimate: decimalToNumber(t.estimate),
-        actualDays: decimalToNumber(t.actualDays),
-        completedAt: t.completedAt?.toISOString() ?? null,
-        invoiceId: t.invoiceId,
-        taskGroupId: t.taskGroupId,
-        clientId: t.clientId,
-        projectId: t.projectId,
-        billable: t.billable,
-        nonBillableReason: t.nonBillableReason,
-        nonBillableNote: t.nonBillableNote,
-      })),
+      data: paged.data.map(serializeTask),
       nextCursor: paged.nextCursor,
       hasMore: paged.hasMore,
     })
   } catch (error) {
+    return apiServerError(error)
+  }
+}
+
+const MANUAL_EXTERNAL_REF_PREFIX = "manual:"
+
+/**
+ * Create a task by hand (source MANUAL) in one of the user's projects.
+ *
+ * The task inherits the project's billable flag unless `billable` is given.
+ * When the body carries no `externalRef` one is generated, so each call
+ * creates a new task; a repeated explicit `externalRef` creates nothing and
+ * returns the existing task.
+ *
+ * @param req - The incoming request; must be same-origin.
+ * @returns 201 with the task (200 on an idempotent replay), 400 on an invalid
+ *   body, 401 when unauthenticated, 403 cross-origin, 404 for an unknown or
+ *   foreign project.
+ */
+export async function POST(req: Request) {
+  const csrf = requireSameOrigin(req)
+  if (csrf) return csrf
+  const user = await getAuthUser()
+  if (!user) return apiUnauthorized()
+
+  try {
+    const body = taskCreateBodySchema.parse(await req.json())
+    const { row, created } = await createLocalTask(
+      user.id,
+      {
+        ...body,
+        source: "MANUAL",
+        externalRef:
+          body.externalRef ??
+          `${MANUAL_EXTERNAL_REF_PREFIX}${crypto.randomUUID()}`,
+      },
+      { rejectCrossProjectReplay: true },
+    )
+    return NextResponse.json(
+      {
+        ...serializeTask(row),
+        source: row.source,
+        externalRef: row.externalRef,
+      },
+      { status: created ? 201 : 200 },
+    )
+  } catch (error) {
+    if (error instanceof TaskProjectNotFoundError) return apiNotFound()
+    if (error instanceof SyntaxError) {
+      return apiBadRequest("Invalid JSON body")
+    }
+    if (error instanceof TaskExternalRefConflictError) {
+      return apiConflict(error.message)
+    }
+    if (error instanceof TaskIdentifierAllocationError) {
+      return apiServiceUnavailable(error.message)
+    }
     return apiServerError(error)
   }
 }

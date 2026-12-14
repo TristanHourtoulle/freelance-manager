@@ -2,11 +2,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const { prismaMock } = vi.hoisted(() => ({
   prismaMock: {
-    task: { findMany: vi.fn() },
+    task: {
+      findMany: vi.fn(),
+      findUnique: vi.fn(),
+      count: vi.fn(),
+      create: vi.fn(),
+    },
+    project: { findFirst: vi.fn() },
     $queryRaw: vi.fn(),
   },
 }))
 vi.mock("@/lib/db", () => ({ prisma: prismaMock }))
+vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }))
 
 const getAuthUser = vi.fn()
 vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: vi.fn() } } }))
@@ -245,5 +252,203 @@ describe("GET /api/tasks?summary=status", () => {
 
     expect(res.status).toBe(401)
     expect(prismaMock.$queryRaw).not.toHaveBeenCalled()
+  })
+})
+
+function post(body: unknown, headers: Record<string, string> = {}) {
+  return new Request("http://localhost/api/tasks", {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  })
+}
+
+function createdRow(overrides: Record<string, unknown> = {}) {
+  return {
+    ...taskRow(),
+    id: "t-new",
+    linearIssueId: null,
+    linearIdentifier: "JA-R1",
+    billable: true,
+    nonBillableReason: null,
+    nonBillableNote: null,
+    source: "MANUAL",
+    externalRef: "manual:abc",
+    ...overrides,
+  }
+}
+
+describe("POST /api/tasks", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.unstubAllEnvs()
+    // NEXT_PUBLIC_APP_URL is defined in CI, which makes requireSameOrigin
+    // answer 403 to these origin-less test requests; clear it to stay env-independent.
+    delete process.env.NEXT_PUBLIC_APP_URL
+    getAuthUser.mockResolvedValue({ id: "user-1" })
+    prismaMock.project.findFirst.mockResolvedValue({
+      id: "p1",
+      clientId: "c1",
+      key: "JA",
+      billable: true,
+    })
+    prismaMock.task.findUnique.mockResolvedValue(null)
+    prismaMock.task.count.mockResolvedValue(0)
+    prismaMock.task.create.mockImplementation(
+      async ({ data }: { data: Record<string, unknown> }) =>
+        createdRow({
+          title: data.title,
+          billable: data.billable,
+          source: data.source,
+          externalRef: data.externalRef,
+          linearIdentifier: data.linearIdentifier,
+        }),
+    )
+  })
+
+  it("should create a MANUAL task with a generated reference when the body is valid", async () => {
+    const { POST } = await import("./route")
+    const res = await POST(post({ projectId: "p1", title: "  Fix login  " }))
+    const body = await res.json()
+
+    expect(res.status).toBe(201)
+    expect(body).toMatchObject({
+      title: "Fix login",
+      linearIdentifier: "JA-R1",
+      billable: true,
+      source: "MANUAL",
+      clientId: "c1",
+      projectId: "p1",
+    })
+    const data = prismaMock.task.create.mock.calls[0]![0].data
+    expect(data.source).toBe("MANUAL")
+    expect(data.externalRef).toMatch(/^manual:/)
+  })
+
+  it("should record NON_BILLED_WORK when billable is false", async () => {
+    const { POST } = await import("./route")
+    await POST(post({ projectId: "p1", title: "Gesture", billable: false }))
+
+    const data = prismaMock.task.create.mock.calls[0]![0].data
+    expect(data.billable).toBe(false)
+    expect(data.nonBillableReason).toBe("NON_BILLED_WORK")
+  })
+
+  it("should inherit the project's billable flag when billable is omitted", async () => {
+    prismaMock.project.findFirst.mockResolvedValue({
+      id: "p1",
+      clientId: "c1",
+      key: "JA",
+      billable: false,
+    })
+    const { POST } = await import("./route")
+    await POST(post({ projectId: "p1", title: "Inherit" }))
+
+    expect(prismaMock.task.create.mock.calls[0]![0].data.billable).toBe(false)
+  })
+
+  it("should create nothing and return the existing task when the externalRef is replayed", async () => {
+    prismaMock.task.findUnique.mockResolvedValue(createdRow())
+    const { POST } = await import("./route")
+    const res = await POST(
+      post({ projectId: "p1", title: "Again", externalRef: "manual:abc" }),
+    )
+
+    expect(res.status).toBe(200)
+    expect(prismaMock.task.create).not.toHaveBeenCalled()
+  })
+
+  it("should return 409 when the externalRef already belongs to another project", async () => {
+    prismaMock.task.findUnique.mockResolvedValue(
+      createdRow({ projectId: "p2" }),
+    )
+    const { POST } = await import("./route")
+    const res = await POST(
+      post({ projectId: "p1", title: "Again", externalRef: "manual:abc" }),
+    )
+
+    expect(res.status).toBe(409)
+    expect(prismaMock.task.create).not.toHaveBeenCalled()
+  })
+
+  it("should return 503 when no task identifier can be allocated", async () => {
+    prismaMock.task.create.mockRejectedValue({ code: "P2002" })
+    const { POST } = await import("./route")
+    const res = await POST(post({ projectId: "p1", title: "Busy" }))
+    const body = await res.json()
+
+    expect(res.status).toBe(503)
+    expect(body.error).toBe("Service Unavailable")
+    expect(prismaMock.task.create).toHaveBeenCalledTimes(10)
+  })
+
+  it.each([
+    ["an empty title", { title: "" }],
+    ["a whitespace title", { title: "   " }],
+    ["a title over 300 characters", { title: "x".repeat(301) }],
+    ["a negative estimate", { title: "t", estimateDays: -1 }],
+    ["an estimate over 9999.99", { title: "t", estimateDays: 10_000 }],
+    ["a string estimate", { title: "t", estimateDays: "NaN" }],
+    ["a missing project", { title: "t", projectId: "" }],
+    ["an invalid status", { title: "t", status: "DONE" }],
+  ])("should return 400 when the body has %s", async (_label, patch) => {
+    const { POST } = await import("./route")
+    const res = await POST(post({ projectId: "p1", ...patch }))
+
+    expect(res.status).toBe(400)
+    expect(prismaMock.task.create).not.toHaveBeenCalled()
+  })
+
+  it("should accept the estimate bounds 0 and 9999.99", async () => {
+    const { POST } = await import("./route")
+    const low = await POST(post({ projectId: "p1", title: "a", estimateDays: 0 }))
+    const high = await POST(
+      post({ projectId: "p1", title: "b", estimateDays: 9999.99 }),
+    )
+
+    expect(low.status).toBe(201)
+    expect(high.status).toBe(201)
+  })
+
+  it("should return 400 when the body is not JSON", async () => {
+    const { POST } = await import("./route")
+    const res = await POST(post("{nope"))
+
+    expect(res.status).toBe(400)
+  })
+
+  it("should return 404 when the project is unknown or foreign", async () => {
+    prismaMock.project.findFirst.mockResolvedValue(null)
+    const { POST } = await import("./route")
+    const res = await POST(post({ projectId: "other", title: "t" }))
+
+    expect(res.status).toBe(404)
+    expect(prismaMock.project.findFirst.mock.calls[0]![0].where).toEqual({
+      id: "other",
+      userId: "user-1",
+    })
+  })
+
+  it("should return 401 when unauthenticated", async () => {
+    getAuthUser.mockResolvedValue(null)
+    const { POST } = await import("./route")
+    const res = await POST(post({ projectId: "p1", title: "t" }))
+
+    expect(res.status).toBe(401)
+    expect(prismaMock.task.create).not.toHaveBeenCalled()
+  })
+
+  it("should refuse a cross-origin request", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.com")
+    const { POST } = await import("./route")
+    const res = await POST(
+      post(
+        { projectId: "p1", title: "t" },
+        { origin: "https://evil.example.com" },
+      ),
+    )
+
+    expect(res.status).toBe(403)
+    expect(prismaMock.task.create).not.toHaveBeenCalled()
   })
 })

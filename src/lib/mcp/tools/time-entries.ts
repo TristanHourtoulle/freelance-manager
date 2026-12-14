@@ -20,7 +20,7 @@ import {
   runMcpTool,
   writeAnnotations,
 } from "@/lib/mcp/tools/common"
-import { isUniqueViolation } from "@/lib/mcp/tools/idempotency"
+import { isUniqueViolation } from "@/lib/data/idempotency"
 
 const logTimeOutput = z.object({
   id: z.string(),

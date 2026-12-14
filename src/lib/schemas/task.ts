@@ -96,3 +96,14 @@ export const taskCreateSchema = z.object({
 })
 
 export type TaskCreateInput = z.input<typeof taskCreateSchema>
+
+/**
+ * Body of `POST /api/tasks`: the UI sends neither `source` nor `externalRef`.
+ * The server forces source MANUAL and generates the externalRef when absent;
+ * an explicit externalRef is still honoured so a retried request is idempotent.
+ */
+export const taskCreateBodySchema = taskCreateSchema
+  .omit({ source: true, externalRef: true })
+  .extend({ externalRef: externalRefSchema.optional() })
+
+export type TaskCreateBodyInput = z.input<typeof taskCreateBodySchema>

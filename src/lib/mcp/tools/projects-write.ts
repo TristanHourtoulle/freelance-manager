@@ -21,7 +21,7 @@ import {
   truncateText,
   writeAnnotations,
 } from "@/lib/mcp/tools/common"
-import { findOrCreateByExternalRef } from "@/lib/mcp/tools/idempotency"
+import { findOrCreateByExternalRef } from "@/lib/data/idempotency"
 
 const recordSourceSchema = z.enum(["LINEAR", "REGIE", "MANUAL"])
 
