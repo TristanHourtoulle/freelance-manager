@@ -74,29 +74,11 @@ describe("TasksFilterBar reset button", () => {
     ).toBeInTheDocument()
   })
 
-  it("should keep the controls in the second row whether or not a filter is active", () => {
-    for (const hasActiveFilters of [false, true]) {
-      const { unmount } = render(
-        <TasksFilterBar
-          searchTerm=""
-          onSearchTermChange={vi.fn()}
-          statusFilter="pending"
-          onStatusFilterChange={vi.fn()}
-          sources={[]}
-          onSourcesChange={vi.fn()}
-          sort={null}
-          order="desc"
-          onSortChange={vi.fn()}
-          counts={undefined}
-          clients={[]}
-          projects={[]}
-          clientIds={[]}
-          projectIds={[]}
-          onSelectionChange={vi.fn()}
-          hasActiveFilters={hasActiveFilters}
-          onReset={vi.fn()}
-        />,
-      )
+  it.each([false, true])(
+    "should keep the controls in the second row when hasActiveFilters is %s",
+    (hasActiveFilters) => {
+      renderBar({ hasActiveFilters })
+
       const controls = screen.getByTestId("tasks-filter-row-controls")
       expect(
         within(controls).getByRole("group", { name: "Filtrer par statut" }),
@@ -112,9 +94,8 @@ describe("TasksFilterBar reset button", () => {
           name: "Réinitialiser les filtres",
         }),
       ).not.toBeInTheDocument()
-      unmount()
-    }
-  })
+    },
+  )
 })
 
 describe("TasksFilterBar", () => {
