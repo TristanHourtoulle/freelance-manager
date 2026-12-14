@@ -2113,6 +2113,22 @@ textarea {
   padding: 6px;
   border-top: 1px solid var(--border);
 }
+.sort-menu-pop {
+  width: 260px;
+}
+.sort-menu-pop .filter-pop-list {
+  outline: none;
+}
+.sort-menu-check {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+@media (pointer: coarse) {
+  .sort-menu-option {
+    min-height: 44px;
+  }
+}
 
 @keyframes spin {
   to {
