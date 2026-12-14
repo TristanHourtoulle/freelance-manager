@@ -46,7 +46,8 @@ export function TaskLabelsCell({ task }: TaskLabelsCellProps) {
   useEffect(() => {
     if (!open || isMobile) return
     function onPointerDown(e: PointerEvent) {
-      const target = e.target as Node
+      const target = e.target
+      if (!(target instanceof Node)) return
       if (panelRef.current?.contains(target)) return
       if (buttonRef.current?.contains(target)) return
       setOpen(false)

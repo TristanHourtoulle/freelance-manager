@@ -198,12 +198,25 @@ describe("TaskLabelsCell", () => {
     )
   })
 
-  it("should not propagate clicks to the row", async () => {
+  it("should not propagate clicks from the add button, the chips or the popover to the row", async () => {
     const { onRowClick } = renderCell([light(URGENT)])
-    openEditor()
-    await screen.findByRole("dialog", { name: "Étiquettes" })
     fireEvent.click(screen.getByText("Urgent"))
+    openEditor()
+    const dialog = await screen.findByRole("dialog", { name: "Étiquettes" })
+    fireEvent.click(dialog)
+    fireEvent.click(screen.getByRole("button", { name: /^Étiquettes( \d+)?$/ }))
+    fireEvent.click(await screen.findByRole("option", { name: /Design/ }))
     expect(onRowClick).not.toHaveBeenCalled()
+  })
+
+  it("should close the popover on a pointerdown outside and keep it open inside", async () => {
+    renderCell([])
+    openEditor()
+    const dialog = await screen.findByRole("dialog", { name: "Étiquettes" })
+    fireEvent.pointerDown(dialog)
+    expect(screen.queryByRole("dialog")).not.toBeNull()
+    fireEvent.pointerDown(document.body)
+    expect(screen.queryByRole("dialog")).toBeNull()
   })
 
   it("should open the editor in a sheet on mobile", async () => {

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react"
-import { describe, expect, it, vi, beforeEach } from "vitest"
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest"
 import { MobileTasksPage } from "./mobile"
 import type { TaskDTO, TaskFilters } from "@/hooks/use-tasks"
 
@@ -191,6 +191,10 @@ beforeEach(() => {
       removeEventListener: vi.fn(),
     })),
   )
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 function effortInput() {
