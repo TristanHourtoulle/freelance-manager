@@ -1,11 +1,12 @@
 import { renderHook, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { useTaskCounts, useTasks } from "./use-tasks"
+import { useCreateTask, useTaskCounts, useTasks } from "./use-tasks"
 
-const { toastMock, apiGetMock } = vi.hoisted(() => ({
+const { toastMock, apiGetMock, apiPostMock } = vi.hoisted(() => ({
   toastMock: vi.fn(),
   apiGetMock: vi.fn(),
+  apiPostMock: vi.fn(),
 }))
 
 vi.mock("@/components/providers/toast-provider", () => ({
@@ -17,7 +18,7 @@ vi.mock("@/lib/api-client", async () => {
     await vi.importActual<typeof import("@/lib/api-client")>("@/lib/api-client")
   return {
     ...actual,
-    api: { get: apiGetMock, post: vi.fn(), patch: vi.fn() },
+    api: { get: apiGetMock, post: apiPostMock, patch: vi.fn() },
   }
 })
 
@@ -208,5 +209,68 @@ describe("useTaskCounts placeholder", () => {
     expect(result.current.isPending).toBe(false)
     expect(result.current.isPlaceholderData).toBe(true)
     expect(result.current.data).toEqual(COUNTS)
+  })
+})
+
+describe("useCreateTask", () => {
+  const CREATED = { id: "t1", title: "Écrire le brief" }
+  const PAYLOAD = { projectId: "p1", title: "Écrire le brief" }
+
+  it("should POST the payload to /api/tasks when mutated", async () => {
+    apiPostMock.mockResolvedValue(CREATED)
+    const { Wrapper } = createWrapper()
+    const { result } = renderHook(() => useCreateTask(), { wrapper: Wrapper })
+
+    await result.current.mutateAsync(PAYLOAD)
+
+    expect(apiPostMock).toHaveBeenCalledWith("/api/tasks", PAYLOAD)
+  })
+
+  it("should invalidate every task-count consumer when the task is created", async () => {
+    apiPostMock.mockResolvedValue(CREATED)
+    const { queryClient, Wrapper } = createWrapper()
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries")
+    const { result } = renderHook(() => useCreateTask(), { wrapper: Wrapper })
+
+    await result.current.mutateAsync(PAYLOAD)
+
+    const keys = invalidate.mock.calls.map((c) => c[0]?.queryKey)
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        ["tasks"],
+        ["projects"],
+        ["project"],
+        ["client"],
+        ["clients"],
+        ["dashboard"],
+        ["analytics"],
+      ]),
+    )
+  })
+
+  it("should show a success toast when the task is created", async () => {
+    apiPostMock.mockResolvedValue(CREATED)
+    const { Wrapper } = createWrapper()
+    const { result } = renderHook(() => useCreateTask(), { wrapper: Wrapper })
+
+    await result.current.mutateAsync(PAYLOAD)
+
+    expect(toastMock).toHaveBeenCalledWith(
+      expect.objectContaining({ variant: "success", title: "Tâche créée" }),
+    )
+  })
+
+  it("should not invalidate nor toast when the API rejects", async () => {
+    apiPostMock.mockRejectedValue(new Error("Projet introuvable"))
+    const { queryClient, Wrapper } = createWrapper()
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries")
+    const { result } = renderHook(() => useCreateTask(), { wrapper: Wrapper })
+
+    await expect(result.current.mutateAsync(PAYLOAD)).rejects.toThrow(
+      "Projet introuvable",
+    )
+
+    expect(invalidate).not.toHaveBeenCalled()
+    expect(toastMock).not.toHaveBeenCalled()
   })
 })

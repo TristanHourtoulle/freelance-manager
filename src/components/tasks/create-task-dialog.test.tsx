@@ -1,0 +1,338 @@
+import { render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { ToastProvider } from "@/components/providers/toast-provider"
+import { CreateTaskDialog } from "./create-task-dialog"
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}))
+
+function makeProject(
+  id: string,
+  name: string,
+  company: string,
+  billable: boolean,
+) {
+  return {
+    id,
+    clientId: `c-${id}`,
+    client: {
+      id: `c-${id}`,
+      firstName: "Jean",
+      lastName: "Dupont",
+      company,
+      color: null,
+    },
+    name,
+    key: id.toUpperCase(),
+    billing: { billable },
+  }
+}
+
+const PROJECTS = [
+  makeProject("p1", "Refonte site", "Acme", true),
+  makeProject("p2", "Open source", "Perso", false),
+]
+
+interface FetchCall {
+  url: string
+  init?: RequestInit
+}
+
+let calls: FetchCall[]
+let postResponse: () => Response
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  })
+}
+
+function installFetch(projects: unknown[]) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, init })
+      if (init?.method === "POST") return postResponse()
+      return jsonResponse({ data: projects, nextCursor: null, hasMore: false })
+    }),
+  )
+}
+
+function stubMatchMedia(matches: boolean) {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      matches,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  )
+}
+
+function renderDialog(props: {
+  onOpenChange?: (open: boolean) => void
+  defaultProjectId?: string
+  open?: boolean
+}) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  const onOpenChange = props.onOpenChange ?? vi.fn()
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <CreateTaskDialog
+          open={props.open ?? true}
+          onOpenChange={onOpenChange}
+          defaultProjectId={props.defaultProjectId}
+        />
+      </ToastProvider>
+    </QueryClientProvider>,
+  )
+  return { onOpenChange }
+}
+
+function postedBody() {
+  const post = calls.find((c) => c.init?.method === "POST")
+  return post ? JSON.parse(String(post.init?.body)) : null
+}
+
+async function waitForProjects() {
+  await screen.findByRole("option", { name: /Refonte site/ })
+}
+
+beforeEach(() => {
+  calls = []
+  postResponse = () => jsonResponse({ id: "t1", title: "x" }, 201)
+  stubMatchMedia(false)
+  installFetch(PROJECTS)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe("CreateTaskDialog", () => {
+  it("should render nothing when closed", () => {
+    renderDialog({ open: false })
+
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  it("should list projects with their client name", async () => {
+    renderDialog({})
+
+    expect(
+      await screen.findByRole("option", { name: "Acme · Refonte site" }),
+    ).toBeInTheDocument()
+  })
+
+  it("should show an empty state when there is no project", async () => {
+    installFetch([])
+    renderDialog({})
+
+    expect(await screen.findByText(/Aucun projet disponible/)).toBeVisible()
+    expect(screen.getByRole("button", { name: "Créer la tâche" })).toBeDisabled()
+  })
+
+  it("should require a project and a title when submitting an empty form", async () => {
+    const user = userEvent.setup()
+    renderDialog({})
+    await waitForProjects()
+
+    await user.click(screen.getByRole("button", { name: "Créer la tâche" }))
+
+    expect(await screen.findByText("Choisis un projet.")).toBeVisible()
+    expect(screen.getByText("Le titre est requis.")).toBeVisible()
+    expect(postedBody()).toBeNull()
+  })
+
+  it("should reject a whitespace-only title", async () => {
+    const user = userEvent.setup()
+    renderDialog({ defaultProjectId: "p1" })
+    await waitForProjects()
+
+    await user.type(screen.getByLabelText(/Titre/), "     ")
+    await user.click(screen.getByRole("button", { name: "Créer la tâche" }))
+
+    expect(await screen.findByText("Le titre est requis.")).toBeVisible()
+    expect(postedBody()).toBeNull()
+  })
+
+  it("should reject a title longer than 300 characters", async () => {
+    const user = userEvent.setup()
+    renderDialog({ defaultProjectId: "p1" })
+    await waitForProjects()
+
+    await user.click(screen.getByLabelText(/Titre/))
+    await user.paste("a".repeat(301))
+    await user.click(screen.getByRole("button", { name: "Créer la tâche" }))
+
+    expect(
+      await screen.findByText("Le titre ne peut pas dépasser 300 caractères."),
+    ).toBeVisible()
+    expect(postedBody()).toBeNull()
+  })
+
+  it.each([
+    ["abc", "L’estimation doit être un nombre."],
+    ["NaN", "L’estimation doit être un nombre."],
+    ["Infinity", "L’estimation doit être un nombre."],
+    ["-1", "L’estimation doit être comprise entre 0 et 9999,99 jours."],
+    ["10000", "L’estimation doit être comprise entre 0 et 9999,99 jours."],
+  ])("should reject the estimate %s", async (value, message) => {
+    const user = userEvent.setup()
+    renderDialog({ defaultProjectId: "p1" })
+    await waitForProjects()
+
+    await user.type(screen.getByLabelText(/Titre/), "Tâche")
+    await user.type(screen.getByLabelText(/Estimation/), value)
+    await user.click(screen.getByRole("button", { name: "Créer la tâche" }))
+
+    expect(await screen.findByText(message)).toBeVisible()
+    expect(postedBody()).toBeNull()
+  })
+
+  it("should follow the selected project's billable flag until touched", async () => {
+    const user = userEvent.setup()
+    renderDialog({})
+    await waitForProjects()
+    const select = screen.getByLabelText(/Projet/)
+    const toggle = screen.getByRole("switch", { name: "Facturable" })
+
+    await user.selectOptions(select, "p2")
+    expect(toggle).not.toBeChecked()
+
+    await user.selectOptions(select, "p1")
+    expect(toggle).toBeChecked()
+
+    await user.click(toggle)
+    expect(toggle).not.toBeChecked()
+
+    await user.selectOptions(select, "p1")
+    await user.selectOptions(select, "p2")
+    await user.selectOptions(select, "p1")
+    expect(toggle).not.toBeChecked()
+  })
+
+  it("should submit the trimmed payload, then close, reset and toast", async () => {
+    const user = userEvent.setup()
+    const { onOpenChange } = renderDialog({ defaultProjectId: "p2" })
+    await waitForProjects()
+
+    await user.type(screen.getByLabelText(/Titre/), "  Écrire le brief  ")
+    await user.type(screen.getByLabelText("Description"), "Détails")
+    await user.selectOptions(screen.getByLabelText("Statut"), "IN_PROGRESS")
+    await user.type(screen.getByLabelText(/Estimation/), "1.5")
+    await user.click(screen.getByRole("button", { name: "Créer la tâche" }))
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(postedBody()).toEqual({
+      projectId: "p2",
+      title: "Écrire le brief",
+      description: "Détails",
+      status: "IN_PROGRESS",
+      estimateDays: 1.5,
+      billable: false,
+    })
+    expect(await screen.findByText("Tâche créée")).toBeVisible()
+  })
+
+  it("should omit empty optional fields and default to Backlog", async () => {
+    const user = userEvent.setup()
+    renderDialog({ defaultProjectId: "p1" })
+    await waitForProjects()
+
+    await user.type(screen.getByLabelText(/Titre/), "Tâche")
+    await user.click(screen.getByRole("button", { name: "Créer la tâche" }))
+
+    await waitFor(() => expect(postedBody()).not.toBeNull())
+    expect(postedBody()).toEqual({
+      projectId: "p1",
+      title: "Tâche",
+      status: "BACKLOG",
+      billable: true,
+    })
+  })
+
+  it("should accept an estimate of zero", async () => {
+    const user = userEvent.setup()
+    renderDialog({ defaultProjectId: "p1" })
+    await waitForProjects()
+
+    await user.type(screen.getByLabelText(/Titre/), "Tâche")
+    await user.type(screen.getByLabelText(/Estimation/), "0")
+    await user.click(screen.getByRole("button", { name: "Créer la tâche" }))
+
+    await waitFor(() => expect(postedBody()?.estimateDays).toBe(0))
+  })
+
+  it("should keep the dialog open and show the message when the API fails", async () => {
+    postResponse = () => jsonResponse({ error: "Projet introuvable" }, 404)
+    const user = userEvent.setup()
+    const { onOpenChange } = renderDialog({ defaultProjectId: "p1" })
+    await waitForProjects()
+
+    await user.type(screen.getByLabelText(/Titre/), "Tâche")
+    await user.click(screen.getByRole("button", { name: "Créer la tâche" }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Projet introuvable",
+    )
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(screen.getByLabelText(/Titre/)).toHaveValue("Tâche")
+    expect(screen.getByRole("button", { name: "Créer la tâche" })).toBeEnabled()
+  })
+
+  it("should disable submit while the request is pending", async () => {
+    let release: (r: Response) => void = () => {}
+    postResponse = () => {
+      throw new Error("unused")
+    }
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, init })
+        if (init?.method === "POST")
+          return new Promise<Response>((resolve) => {
+            release = resolve
+          })
+        return jsonResponse({ data: PROJECTS, nextCursor: null, hasMore: false })
+      }),
+    )
+    const user = userEvent.setup()
+    renderDialog({ defaultProjectId: "p1" })
+    await waitForProjects()
+
+    await user.type(screen.getByLabelText(/Titre/), "Tâche")
+    await user.click(screen.getByRole("button", { name: "Créer la tâche" }))
+
+    expect(await screen.findByRole("button", { name: "…" })).toBeDisabled()
+    release(jsonResponse({ id: "t1" }, 201))
+  })
+
+  it("should close without posting when cancelled", async () => {
+    const user = userEvent.setup()
+    const { onOpenChange } = renderDialog({})
+    await waitForProjects()
+
+    await user.click(screen.getByRole("button", { name: "Annuler" }))
+
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(postedBody()).toBeNull()
+  })
+
+  it("should render as a bottom sheet on mobile", async () => {
+    stubMatchMedia(true)
+    renderDialog({})
+    await waitForProjects()
+
+    expect(document.querySelector(".sheet")).not.toBeNull()
+    expect(document.querySelector(".modal")).toBeNull()
+  })
+})

@@ -269,6 +269,42 @@ export function useBulkSetTaskBillability() {
   })
 }
 
+export interface CreateTaskPayload {
+  projectId: string
+  title: string
+  description?: string | null
+  status?: "BACKLOG" | "IN_PROGRESS" | "PENDING_INVOICE"
+  estimateDays?: number | null
+  billable?: boolean
+}
+
+/**
+ * Create a manual task (never mirrored from Linear) in a project.
+ *
+ * Server roundtrip only. On success it refreshes everything that shows task
+ * counts or the billing pipeline: task lists and counts, project cards and
+ * details, client details and billable summary, dashboard and analytics, then
+ * toasts. Errors are left to the caller so a dialog can show them inline.
+ */
+export function useCreateTask() {
+  const qc = useQueryClient()
+  const { toast } = useToast()
+  return useMutation({
+    mutationFn: (input: CreateTaskPayload) =>
+      api.post<TaskDTO>("/api/tasks", input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.tasks.all() })
+      qc.invalidateQueries({ queryKey: qk.projects() })
+      qc.invalidateQueries({ queryKey: qk.project.all() })
+      qc.invalidateQueries({ queryKey: qk.client.all() })
+      qc.invalidateQueries({ queryKey: qk.clients() })
+      qc.invalidateQueries({ queryKey: qk.dashboard() })
+      qc.invalidateQueries({ queryKey: qk.analyticsAll() })
+      toast({ variant: "success", title: "Tâche créée" })
+    },
+  })
+}
+
 /**
  * Trigger a Linear sync.
  *
