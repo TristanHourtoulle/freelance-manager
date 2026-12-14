@@ -1,9 +1,10 @@
 "use client"
 
-import { useId, useState } from "react"
+import { useId, useMemo, useState } from "react"
 import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Modal } from "@/components/ui/modal"
+import { SelectField } from "@/components/ui/select-field"
 import { MobileSheet } from "@/components/mobile/mobile-sheet"
 import { useIsMobile } from "@/hooks/use-is-mobile"
 import { useAllProjects, type ProjectDTO } from "@/hooks/use-projects"
@@ -83,6 +84,15 @@ function CreateTaskDialogContent({
   })
 
   const projectId = useWatch({ control, name: "projectId" })
+  const status = useWatch({ control, name: "status" })
+  const projectOptions = useMemo(
+    () => projects.map((p) => ({ id: p.id, label: projectLabel(p) })),
+    [projects],
+  )
+  const statusOptions = useMemo(
+    () => CREATE_TASK_STATUS_OPTIONS.map((o) => ({ id: o.value, label: o.label })),
+    [],
+  )
   const selectedProject = projects.find((p) => p.id === projectId)
   const billable = billableOverride ?? selectedProject?.billing.billable ?? true
   const noProject = isComplete && projects.length === 0
@@ -100,6 +110,8 @@ function CreateTaskDialogContent({
 
   const titleId = `${formId}-title`
   const projectFieldId = `${formId}-project`
+  const projectLabelId = `${formId}-project-label`
+  const statusLabelId = `${formId}-status-label`
   const descriptionId = `${formId}-description`
   const statusId = `${formId}-status`
   const estimateId = `${formId}-estimate`
@@ -107,27 +119,30 @@ function CreateTaskDialogContent({
   const fields = (
     <form id={formId} onSubmit={onSubmit} noValidate className="col gap-12">
       <div className="field">
-        <label className="field-label" htmlFor={projectFieldId}>
+        <label
+          className="field-label"
+          id={projectLabelId}
+          htmlFor={projectFieldId}
+        >
           Projet<span className="req">*</span>
         </label>
-        <select
+        <SelectField
           id={projectFieldId}
-          className="select"
+          labelId={projectLabelId}
+          label="Projet"
+          options={projectOptions}
           value={projectId}
-          aria-invalid={errors.projectId ? true : undefined}
-          onChange={(e) =>
-            setValue("projectId", e.target.value, {
+          placeholder="Choisir un projet…"
+          searchPlaceholder="Rechercher un projet…"
+          emptyLabel="Aucun projet"
+          searchable
+          invalid={Boolean(errors.projectId)}
+          onChange={(id) =>
+            setValue("projectId", id, {
               shouldValidate: Boolean(errors.projectId),
             })
           }
-        >
-          <option value="">Choisir un projet…</option>
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {projectLabel(p)}
-            </option>
-          ))}
-        </select>
+        />
         {errors.projectId && <FieldError message={errors.projectId.message} />}
         {noProject && (
           <div className="field-hint">
@@ -168,16 +183,22 @@ function CreateTaskDialogContent({
 
       <div className="field-grid-2">
         <div className="field">
-          <label className="field-label" htmlFor={statusId}>
+          <label className="field-label" id={statusLabelId} htmlFor={statusId}>
             Statut
           </label>
-          <select id={statusId} className="select" {...register("status")}>
-            {CREATE_TASK_STATUS_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
+          <SelectField
+            id={statusId}
+            labelId={statusLabelId}
+            label="Statut"
+            options={statusOptions}
+            value={status}
+            onChange={(next) => {
+              const option = CREATE_TASK_STATUS_OPTIONS.find(
+                (o) => o.value === next,
+              )
+              if (option) setValue("status", option.value)
+            }}
+          />
         </div>
         <div className="field">
           <label className="field-label" htmlFor={estimateId}>
