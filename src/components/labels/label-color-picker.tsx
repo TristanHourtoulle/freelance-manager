@@ -3,6 +3,7 @@
 import { useRef, type KeyboardEvent } from "react"
 import { Icon } from "@/components/ui/icon"
 import { LABEL_COLORS } from "@/domain/labels/types"
+import { getLabelColorName } from "./label-color-names"
 
 /**
  * Props of {@link LabelColorPicker}.
@@ -63,7 +64,7 @@ export function LabelColorPicker({ value, onChange }: LabelColorPickerProps) {
             type="button"
             role="radio"
             aria-checked={checked}
-            aria-label={color}
+            aria-label={getLabelColorName(color)}
             tabIndex={i === tabStop ? 0 : -1}
             className={"label-color-swatch" + (checked ? " is-selected" : "")}
             style={{ background: color }}

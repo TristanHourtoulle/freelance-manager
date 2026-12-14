@@ -4,11 +4,11 @@ const HEX_PATTERN = /^#[0-9a-f]{6}$/
 export const NEUTRAL_LABEL_COLOR = "#64748b"
 
 /** Approximate dark surface labels sit on; contrast is computed against it. */
-const SURFACE_RGB: Rgb = [24, 28, 33]
+export const SURFACE_RGB: Rgb = [24, 28, 33]
 const BACKGROUND_ALPHA = 0.16
 const MIN_CONTRAST = 4.5
 
-type Rgb = readonly [number, number, number]
+export type Rgb = readonly [number, number, number]
 
 /** Derived colors for rendering a label chip. */
 export interface LabelColors {
@@ -20,7 +20,13 @@ export interface LabelColors {
   border: string
 }
 
-function parseHex(hex: string): Rgb {
+/**
+ * Parses a `#rrggbb` string into its channels without validating it.
+ *
+ * @param hex - A `#rrggbb` color; other shapes yield `NaN` channels.
+ * @returns The `[r, g, b]` tuple (0-255).
+ */
+export function parseHex(hex: string): Rgb {
   return [
     parseInt(hex.slice(1, 3), 16),
     parseInt(hex.slice(3, 5), 16),

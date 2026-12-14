@@ -37,7 +37,7 @@ describe("LabelColorPicker", () => {
       .getAllByRole("radio")
       .filter((r) => r.getAttribute("aria-checked") === "true")
     expect(checked).toHaveLength(1)
-    expect(checked[0]).toHaveAttribute("aria-label", LABEL_COLORS[3])
+    expect(checked[0]).toHaveAttribute("aria-label", "Vert")
   })
 
   it("should make only the checked radio tabbable", () => {
@@ -46,7 +46,7 @@ describe("LabelColorPicker", () => {
       .getAllByRole("radio")
       .filter((r) => r.getAttribute("tabindex") === "0")
     expect(tabbable).toHaveLength(1)
-    expect(tabbable[0]).toHaveAttribute("aria-label", LABEL_COLORS[2])
+    expect(tabbable[0]).toHaveAttribute("aria-label", "Jaune")
   })
 
   it("should make the first radio tabbable when the value is off palette", () => {

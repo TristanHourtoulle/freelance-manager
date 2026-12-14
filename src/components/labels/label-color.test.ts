@@ -2,19 +2,14 @@ import { describe, expect, it } from "vitest"
 import { LABEL_COLORS } from "@/domain/labels/types"
 import {
   NEUTRAL_LABEL_COLOR,
+  SURFACE_RGB,
   contrastRatio,
   getLabelColors,
+  parseHex,
 } from "./label-color"
 
-const SURFACE: [number, number, number] = [24, 28, 33]
-
-function rgbOf(hex: string): [number, number, number] {
-  return [
-    parseInt(hex.slice(1, 3), 16),
-    parseInt(hex.slice(3, 5), 16),
-    parseInt(hex.slice(5, 7), 16),
-  ]
-}
+const SURFACE = SURFACE_RGB
+const rgbOf = parseHex
 
 describe("getLabelColors", () => {
   it("should return a tinted translucent background when the hex is valid", () => {
