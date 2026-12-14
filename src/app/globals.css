@@ -2130,6 +2130,37 @@ textarea {
   }
 }
 
+/* Mobile filter row: the popovers span the whole row so they never overflow
+   a 375px screen, whatever the position of their trigger. */
+.m-filter-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.m-filter-row .filter-combobox {
+  position: static;
+  max-width: 100%;
+}
+.m-filter-row .btn {
+  min-height: 40px;
+  max-width: 100%;
+}
+.m-filter-row .filter-combobox-clear {
+  min-width: 40px;
+  min-height: 40px;
+}
+.m-filter-row .filter-pop {
+  left: 0;
+  right: 0;
+  width: auto;
+  max-width: none;
+}
+.m-filter-row .filter-option {
+  min-height: 44px;
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);

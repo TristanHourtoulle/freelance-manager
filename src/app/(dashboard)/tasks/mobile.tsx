@@ -22,6 +22,20 @@ import {
   NON_BILLABLE_REASON_LABELS,
 } from "@/domain/tasks/billability"
 import { SegmentedControl } from "@/components/ui/segmented-control"
+import { SortMenu } from "@/components/ui/sort-menu"
+import { TasksSelectionFilter } from "@/components/tasks/tasks-selection-filter"
+import { useTasksFilters } from "@/components/tasks/use-tasks-filters"
+import {
+  DEFAULT_TASK_STATUS_CHIP,
+  statusChipToApi,
+  type TaskSourceId,
+  type TaskStatusChipId,
+} from "@/components/tasks/tasks-filters"
+import {
+  TASK_SORT_OPTIONS,
+  fromSortOptionId,
+  toSortOptionId,
+} from "@/components/tasks/tasks-sort-options"
 import { CreateTaskDialog } from "@/components/tasks/create-task-dialog"
 import { NonBillableDialog } from "@/components/tasks/non-billable-dialog"
 import { useToast } from "@/components/providers/toast-provider"
@@ -29,51 +43,92 @@ import { TaskIdLink } from "@/components/ui/task-id-link"
 import { TaskEffortInput } from "@/components/tasks/task-effort-input"
 import { InfiniteScrollSentinel } from "@/components/ui/infinite-scroll-sentinel"
 
-type Filter = "all" | "pending" | "done" | "invoiced" | "non_billable"
+type SourceChipId = "all" | TaskSourceId
 
-const DEFAULT_STATUS_FILTER: Filter = "pending"
+const SOURCE_OPTIONS: readonly { id: SourceChipId; label: string }[] = [
+  { id: "all", label: "Tout" },
+  { id: "LINEAR", label: "Linear" },
+  { id: "REGIE", label: "Régie" },
+  { id: "MANUAL", label: "Manuelle" },
+]
 
 export function MobileTasksPage() {
   const router = useRouter()
   const { toast } = useToast()
+  const { data: clients = [] } = useClients()
+  const { data: projects } = useAllProjects()
+  const {
+    status: filter,
+    sources,
+    sort,
+    order,
+    clientIds,
+    projectIds,
+    setStatus,
+    setSources,
+    setSort,
+    setSelection,
+    resetFilters,
+  } = useTasksFilters(projects)
   const {
     data: tasks = [],
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
     isPending,
-  } = useTasks()
-  const { data: counts } = useTaskCounts()
-  const { data: clients = [] } = useClients()
-  const { data: projects } = useAllProjects()
+    isPlaceholderData,
+  } = useTasks({
+    clientIds,
+    projectIds,
+    source: sources,
+    ...(sort ? { sort, order } : {}),
+    ...statusChipToApi(filter),
+  })
+  const { data: counts } = useTaskCounts({
+    clientIds,
+    projectIds,
+    source: sources,
+  })
   const projectById = useMemo(
     () => new Map(projects.map((p) => [p.id, p])),
     [projects],
   )
+
+  // Several sources (hand-written or shared URL) match no single segment, so
+  // none is shown as pressed instead of misreporting "Tout".
+  const sourceValue: SourceChipId | "multiple" =
+    sources.length === 0
+      ? "all"
+      : sources.length === 1 && sources[0]
+        ? sources[0]
+        : "multiple"
   const sync = useSyncLinear()
   const syncProgress = useLinearSyncProgress()
   const isSyncing = sync.isPending || syncProgress.isRunning
-  const [filter, setFilter] = useState<Filter>(DEFAULT_STATUS_FILTER)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [billabilityDialogOpen, setBillabilityDialogOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const bulkBillability = useBulkSetTaskBillability()
 
-  const filtered = useMemo(() => {
-    return tasks
-      .filter((t) => {
-        if (filter === "pending") return t.status === "PENDING_INVOICE"
-        if (filter === "done") return t.status === "DONE"
-        if (filter === "invoiced") return t.invoiceId != null
-        if (filter === "non_billable") return !t.billable
-        return ["PENDING_INVOICE", "DONE", "IN_PROGRESS"].includes(t.status)
-      })
-      .sort(
-        (a, b) =>
-          new Date(b.completedAt ?? 0).getTime() -
-          new Date(a.completedAt ?? 0).getTime(),
-      )
-  }, [tasks, filter])
+  // Status, source, client, project and sort are applied by the server. Without
+  // an explicit sort, the list keeps its historical order: most recently
+  // completed first.
+  const filtered = useMemo(
+    () =>
+      sort
+        ? tasks
+        : tasks.toSorted(
+            (a, b) =>
+              new Date(b.completedAt ?? 0).getTime() -
+              new Date(a.completedAt ?? 0).getTime(),
+          ),
+    [tasks, sort],
+  )
+
+  const hasNarrowingFilters =
+    clientIds.length > 0 || projectIds.length > 0 || sources.length > 0
+  const isSettled = !isPending && !isPlaceholderData
+  const isListEmpty = isSettled && filtered.length === 0
 
   const unestimatedCount = counts?.unestimatedCount ?? 0
 
@@ -192,7 +247,7 @@ export function MobileTasksPage() {
         </div>
 
         <div className="m-stack">
-          <SegmentedControl<Filter>
+          <SegmentedControl<TaskStatusChipId>
             options={[
               { id: "all", label: "Tous", count: counts?.all },
               { id: "pending", label: "À facturer", count: counts?.pending },
@@ -205,10 +260,40 @@ export function MobileTasksPage() {
               },
             ]}
             value={filter}
-            onChange={setFilter}
+            onChange={setStatus}
             scrollable
             label="Filtrer par statut"
           />
+
+          <SegmentedControl<SourceChipId | "multiple">
+            options={SOURCE_OPTIONS}
+            value={sourceValue}
+            onChange={(id) => {
+              if (id === "multiple") return
+              setSources(id === "all" ? [] : [id])
+            }}
+            scrollable
+            label="Filtrer par source"
+          />
+
+          <div className="m-filter-row">
+            <SortMenu
+              label="Trier"
+              options={TASK_SORT_OPTIONS}
+              value={toSortOptionId(sort, order)}
+              onChange={(id) => {
+                const next = fromSortOptionId(id)
+                setSort(next.sort, next.order)
+              }}
+            />
+            <TasksSelectionFilter
+              clients={clients}
+              projects={projects}
+              clientIds={clientIds}
+              projectIds={projectIds}
+              onSelectionChange={setSelection}
+            />
+          </div>
 
           {unestimatedCount > 0 && (
             <div className="xs muted row gap-8">
@@ -223,7 +308,12 @@ export function MobileTasksPage() {
           {grouped.map(({ client, tasks: clientTasks }) => {
             if (!client) return null
             return (
-              <div key={client.id} className="col gap-8">
+              <div
+                key={client.id}
+                className={
+                  "col gap-8" + (isPlaceholderData ? " list-refreshing" : "")
+                }
+              >
                 <div className="row gap-8" style={{ padding: "4px 0" }}>
                   <div
                     className="av av-sm"
@@ -356,16 +446,23 @@ export function MobileTasksPage() {
             )
           })}
 
-          {!isPending && filtered.length === 0 && tasks.length === 0 && (
+          {isListEmpty && hasNarrowingFilters && (
             <div className="empty">
-              <div className="empty-title">Aucune task</div>
-              <div>Change le filtre ou sync depuis Linear.</div>
+              <div className="empty-title">Aucun résultat</div>
+              <div>Aucune task ne correspond aux filtres actuels</div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                style={{ marginTop: 12 }}
+                onClick={resetFilters}
+              >
+                Réinitialiser les filtres
+              </button>
             </div>
           )}
-          {!isPending &&
-            filtered.length === 0 &&
-            tasks.length > 0 &&
-            filter === DEFAULT_STATUS_FILTER && (
+          {isListEmpty &&
+            !hasNarrowingFilters &&
+            filter === DEFAULT_TASK_STATUS_CHIP && (
               <div className="empty">
                 <div className="empty-title">Aucune task à facturer</div>
                 <div>
@@ -376,28 +473,24 @@ export function MobileTasksPage() {
                   type="button"
                   className="btn btn-secondary btn-sm"
                   style={{ marginTop: 12 }}
-                  onClick={() => setFilter("all")}
+                  onClick={() => setStatus("all")}
                 >
                   Voir toutes les tasks
                 </button>
               </div>
             )}
-          {!isPending &&
-            filtered.length === 0 &&
-            tasks.length > 0 &&
-            filter === "all" && (
-              <div className="empty">
-                <div className="empty-title">Aucune task active</div>
-                <div>
-                  Toutes tes tasks sont en backlog ou annulées, elles ne sont
-                  pas affichées ici
-                </div>
+          {isListEmpty && !hasNarrowingFilters && filter === "all" && (
+            <div className="empty">
+              <div className="empty-title">Aucune task active</div>
+              <div>
+                Les tasks en backlog ou annulées ne sont pas affichées ici.
+                Synchronise Linear pour récupérer les dernières tasks.
               </div>
-            )}
-          {!isPending &&
-            filtered.length === 0 &&
-            tasks.length > 0 &&
-            filter !== DEFAULT_STATUS_FILTER &&
+            </div>
+          )}
+          {isListEmpty &&
+            !hasNarrowingFilters &&
+            filter !== DEFAULT_TASK_STATUS_CHIP &&
             filter !== "all" && (
               <div className="empty">
                 <div className="empty-title">Aucun résultat</div>
@@ -406,7 +499,7 @@ export function MobileTasksPage() {
                   type="button"
                   className="btn btn-secondary btn-sm"
                   style={{ marginTop: 12 }}
-                  onClick={() => setFilter(DEFAULT_STATUS_FILTER)}
+                  onClick={resetFilters}
                 >
                   Réinitialiser le filtre
                 </button>
