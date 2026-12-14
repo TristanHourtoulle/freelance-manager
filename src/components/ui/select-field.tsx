@@ -9,6 +9,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react"
+import { useClickOutside } from "@/hooks/use-click-outside"
 import { Icon } from "@/components/ui/icon"
 import { fuzzyScore, normalizeSearchText } from "@/lib/fuzzy-score"
 
@@ -116,23 +117,7 @@ export function SelectField({
     popRef.current?.scrollIntoView?.({ block: "nearest" })
   }, [open, searchable])
 
-  useEffect(() => {
-    if (!open) return
-    function onPointerDown(e: MouseEvent | TouchEvent) {
-      if (
-        wrapperRef.current &&
-        !wrapperRef.current.contains(e.target as Node)
-      ) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener("mousedown", onPointerDown)
-    document.addEventListener("touchstart", onPointerDown)
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown)
-      document.removeEventListener("touchstart", onPointerDown)
-    }
-  }, [open])
+  useClickOutside([wrapperRef], () => setOpen(false), { enabled: open })
 
   useEffect(() => {
     if (!open) return

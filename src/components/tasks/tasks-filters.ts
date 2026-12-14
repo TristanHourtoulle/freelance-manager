@@ -1,3 +1,5 @@
+import { parseIdListParam } from "@/components/tasks/use-tasks-selection"
+
 /** Task origins that can narrow the Tasks page. */
 export type TaskSourceId = "LINEAR" | "REGIE" | "MANUAL"
 
@@ -23,6 +25,7 @@ export type TaskApiStatus = "PENDING_INVOICE" | "DONE" | "IN_PROGRESS"
 export interface TasksUrlFilters {
   status: TaskStatusChipId
   sources: TaskSourceId[]
+  labelIds: string[]
   sort: TaskSortId | null
   order: TaskSortOrder
 }
@@ -126,6 +129,18 @@ export function normalizeSources(
 }
 
 /**
+ * Trims, drops empty entries, dedupes and sorts a label id list, so equivalent
+ * selections always serialize (and cache) identically.
+ *
+ * @param ids - Any list of label ids, possibly with blanks and duplicates.
+ * @returns The distinct non-blank ids, sorted.
+ */
+export function normalizeLabelIds(ids: readonly string[]): string[] {
+  const cleaned = ids.map((id) => id.trim()).filter(Boolean)
+  return [...new Set(cleaned)].toSorted()
+}
+
+/**
  * Reads the Tasks page filters from the query string. Invalid or unknown
  * values silently fall back to their defaults; this never throws.
  *
@@ -146,6 +161,7 @@ export function parseTasksFilters(search: SearchParamsReader): TasksUrlFilters {
   return {
     status: isStatusChip(rawStatus) ? rawStatus : DEFAULT_TASK_STATUS_CHIP,
     sources: normalizeSources(rawSources),
+    labelIds: normalizeLabelIds(parseIdListParam(search, "labelIds")),
     sort,
     order:
       sort && isSortOrder(rawOrder) ? rawOrder : DEFAULT_TASK_SORT_ORDER,
@@ -167,6 +183,8 @@ export function serializeTasksFilters(
     params.set("status", filters.status)
   const sources = normalizeSources(filters.sources)
   if (sources.length > 0) params.set("source", sources.join(","))
+  const labelIds = normalizeLabelIds(filters.labelIds)
+  if (labelIds.length > 0) params.set("labelIds", labelIds.join(","))
   if (filters.sort) {
     params.set("sort", filters.sort)
     if (filters.order !== DEFAULT_TASK_SORT_ORDER)
@@ -182,13 +200,14 @@ export interface TaskFilterActivity {
   sources: readonly TaskSourceId[]
   clientIds: readonly string[]
   projectIds: readonly string[]
+  labelIds: readonly string[]
   sort: TaskSortId | null
 }
 
 /**
  * Tells whether any filter or sort differs from the page's pristine state.
  *
- * @param activity - Current search text, status chip, sources, client and project selection, and sort.
+ * @param activity - Current search text, status chip, sources, client, project and label selection, and sort.
  * @returns True when at least one of them is active; whitespace-only search and the default status chip do not count.
  */
 export function hasActiveTaskFilters(activity: TaskFilterActivity): boolean {
@@ -198,6 +217,7 @@ export function hasActiveTaskFilters(activity: TaskFilterActivity): boolean {
     activity.sources.length > 0 ||
     activity.clientIds.length > 0 ||
     activity.projectIds.length > 0 ||
+    activity.labelIds.length > 0 ||
     activity.sort !== null
   )
 }

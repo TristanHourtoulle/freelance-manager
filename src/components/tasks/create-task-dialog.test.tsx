@@ -51,12 +51,26 @@ function jsonResponse(body: unknown, status = 200) {
   })
 }
 
-function installFetch(projects: unknown[]) {
+function makeLabel(index: number) {
+  const name = `Tag ${String(index).padStart(2, "0")}`
+  return {
+    id: `l${index}`,
+    name,
+    color: "#3b82f6",
+    taskCount: 0,
+    createdAt: "2026-12-14T10:00:00.000Z",
+  }
+}
+
+const LABELS = [makeLabel(1), makeLabel(2)]
+
+function installFetch(projects: unknown[], labels: unknown[] = LABELS) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url, init })
       if (init?.method === "POST") return postResponse()
+      if (url.startsWith("/api/labels")) return jsonResponse({ data: labels })
       return jsonResponse({ data: projects, nextCursor: null, hasMore: false })
     }),
   )
@@ -83,18 +97,19 @@ function renderDialog(props: {
     defaultOptions: { queries: { retry: false } },
   })
   const onOpenChange = props.onOpenChange ?? vi.fn()
-  render(
+  const tree = (open: boolean) => (
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <CreateTaskDialog
-          open={props.open ?? true}
+          open={open}
           onOpenChange={onOpenChange}
           defaultProjectId={props.defaultProjectId}
         />
       </ToastProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
-  return { onOpenChange }
+  const view = render(tree(props.open ?? true))
+  return { onOpenChange, setOpen: (open: boolean) => view.rerender(tree(open)) }
 }
 
 function postedBody() {
@@ -379,6 +394,70 @@ describe("CreateTaskDialog", () => {
       status: "BACKLOG",
       billable: true,
     })
+  })
+
+  it("should send the chosen labelIds in the payload", async () => {
+    const user = userEvent.setup()
+    renderDialog({ defaultProjectId: "p1" })
+    await waitForProjects()
+
+    await user.type(screen.getByLabelText(/Titre/), "Tâche")
+    await user.click(await screen.findByRole("button", { name: /^Étiquettes/ }))
+    await user.click(await screen.findByRole("option", { name: /Tag 02/ }))
+    await user.click(screen.getByRole("button", { name: "Créer la tâche" }))
+
+    await waitFor(() => expect(postedBody()).not.toBeNull())
+    expect(postedBody().labelIds).toEqual(["l2"])
+  })
+
+  it("should not send labelIds when no label is chosen", async () => {
+    const user = userEvent.setup()
+    renderDialog({ defaultProjectId: "p1" })
+    await waitForProjects()
+
+    await user.type(screen.getByLabelText(/Titre/), "Tâche")
+    await user.click(screen.getByRole("button", { name: "Créer la tâche" }))
+
+    await waitFor(() => expect(postedBody()).not.toBeNull())
+    expect(postedBody()).not.toHaveProperty("labelIds")
+  })
+
+  it("should reset the chosen labels after the dialog is closed and reopened", async () => {
+    const user = userEvent.setup()
+    const { setOpen } = renderDialog({ defaultProjectId: "p1" })
+    await user.click(await screen.findByRole("button", { name: /^Étiquettes/ }))
+    await user.click(await screen.findByRole("option", { name: /Tag 01/ }))
+    await waitFor(() =>
+      expect(document.querySelector(".label-chip-list")).not.toBeNull(),
+    )
+
+    setOpen(false)
+    setOpen(true)
+
+    await screen.findByRole("button", { name: /^Étiquettes/ })
+    expect(document.querySelector(".label-chip-list")).toBeNull()
+  })
+
+  it("should reject more than 20 labels", async () => {
+    const many = Array.from({ length: 21 }, (_, i) => makeLabel(i + 1))
+    installFetch(PROJECTS, many)
+    const user = userEvent.setup()
+    renderDialog({ defaultProjectId: "p1" })
+    await waitForProjects()
+
+    await user.type(screen.getByLabelText(/Titre/), "Tâche")
+    await user.click(await screen.findByRole("button", { name: /^Étiquettes/ }))
+    for (const label of many) {
+      await user.click(
+        await screen.findByRole("option", { name: new RegExp(label.name) }),
+      )
+    }
+    await user.click(screen.getByRole("button", { name: "Créer la tâche" }))
+
+    expect(
+      await screen.findByText("Une tâche ne peut pas avoir plus de 20 étiquettes."),
+    ).toBeVisible()
+    expect(postedBody()).toBeNull()
   })
 
   it("should accept an estimate with two decimals", async () => {

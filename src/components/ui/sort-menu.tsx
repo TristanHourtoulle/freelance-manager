@@ -8,6 +8,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react"
 import { Icon } from "@/components/ui/icon"
+import { useClickOutside } from "@/hooks/use-click-outside"
 
 /**
  * One choice of the SortMenu.
@@ -71,23 +72,7 @@ export function SortMenu<T extends string>({
     listRef.current?.focus()
   }, [open])
 
-  useEffect(() => {
-    if (!open) return
-    function onPointerDown(e: MouseEvent | TouchEvent) {
-      if (
-        wrapperRef.current &&
-        !wrapperRef.current.contains(e.target as Node)
-      ) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener("mousedown", onPointerDown)
-    document.addEventListener("touchstart", onPointerDown)
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown)
-      document.removeEventListener("touchstart", onPointerDown)
-    }
-  }, [open])
+  useClickOutside([wrapperRef], () => setOpen(false), { enabled: open })
 
   function openMenu() {
     setActiveIndex(selectedIndex)

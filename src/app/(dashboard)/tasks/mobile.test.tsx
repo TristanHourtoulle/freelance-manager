@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react"
-import { describe, expect, it, vi, beforeEach } from "vitest"
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest"
 import { MobileTasksPage } from "./mobile"
 import type { TaskDTO, TaskFilters } from "@/hooks/use-tasks"
 
@@ -30,6 +30,7 @@ vi.mock("@/hooks/use-tasks", () => ({
   useTaskCounts: (filters: unknown) => useTaskCountsMock(filters),
   useSyncLinear: () => ({ mutate: vi.fn(), isPending: false }),
   useUpdateTaskEffort: () => ({ mutate: updateEffortMock, isPending: false }),
+  useSetTaskLabels: () => ({ mutate: vi.fn(), isPending: false }),
   useBulkSetTaskBillability: () => ({
     mutate: bulkBillabilityMock,
     isPending: false,
@@ -60,6 +61,20 @@ vi.mock("@/hooks/use-clients", () => ({
         color: null,
         category: "FREELANCE",
         archivedAt: null,
+      },
+    ],
+  }),
+}))
+
+vi.mock("@/hooks/use-labels", () => ({
+  useLabels: () => ({
+    data: [
+      {
+        id: "label-1",
+        name: "Urgent",
+        color: "#ef4444",
+        taskCount: 1,
+        createdAt: "2026-01-01T00:00:00Z",
       },
     ],
   }),
@@ -123,6 +138,7 @@ function buildTask(overrides: Partial<TaskDTO> = {}): TaskDTO {
     billable: true,
     nonBillableReason: null,
     nonBillableNote: null,
+    labels: [],
     ...overrides,
   }
 }
@@ -180,6 +196,19 @@ function mockTasks(data: TaskDTO[]) {
 beforeEach(() => {
   urlState.query = ""
   replaceMock.mockReset()
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  )
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 function effortInput() {
@@ -485,25 +514,28 @@ describe("MobileTasksPage URL filters", () => {
     expect(lastTasksFilters()).toEqual({
       clientIds: [],
       projectIds: [],
+      labelIds: [],
       source: [],
       status: ["PENDING_INVOICE"],
     })
     expect(useTaskCountsMock).toHaveBeenLastCalledWith({
       clientIds: [],
       projectIds: [],
+      labelIds: [],
       source: [],
     })
   })
 
   it("should send URL-initialised filters to the API and reflect them in the controls", () => {
     urlState.query =
-      "status=done&source=LINEAR&sort=estimate&order=asc&clientIds=client-1&projectIds=project-1"
+      "status=done&source=LINEAR&sort=estimate&order=asc&clientIds=client-1&projectIds=project-1&labelIds=label-1"
 
     render(<MobileTasksPage />)
 
     expect(lastTasksFilters()).toEqual({
       clientIds: ["client-1"],
       projectIds: ["project-1"],
+      labelIds: ["label-1"],
       source: ["LINEAR"],
       sort: "estimate",
       order: "asc",
@@ -512,6 +544,7 @@ describe("MobileTasksPage URL filters", () => {
     expect(useTaskCountsMock).toHaveBeenLastCalledWith({
       clientIds: ["client-1"],
       projectIds: ["project-1"],
+      labelIds: ["label-1"],
       source: ["LINEAR"],
     })
     expect(screen.getByRole("button", { name: "Done" })).toHaveAttribute(
@@ -715,6 +748,40 @@ describe("MobileTasksPage URL filters", () => {
     expect(
       screen.getByRole("button", { name: "Réinitialiser les filtres" }),
     ).toBeInTheDocument()
+  })
+
+  it("should write a label selection to the URL from the Étiquettes combobox", () => {
+    render(<MobileTasksPage />)
+
+    fireEvent.click(screen.getByRole("button", { name: "Étiquettes 0" }))
+    fireEvent.click(screen.getByRole("option", { name: "Urgent" }))
+
+    expect(replaceMock).toHaveBeenCalledWith("/tasks?labelIds=label-1", {
+      scroll: false,
+    })
+  })
+
+  it("should show the reset button when only a label is selected", () => {
+    urlState.query = "labelIds=label-1"
+
+    render(<MobileTasksPage />)
+
+    expect(
+      screen.getByRole("button", { name: "Réinitialiser les filtres" }),
+    ).toBeInTheDocument()
+  })
+
+  it("should offer the no-result empty state when a label filter empties the list", () => {
+    useTasksMock.mockReturnValue({ data: [], isPlaceholderData: false })
+    urlState.query = "labelIds=label-1"
+
+    render(<MobileTasksPage />)
+
+    expect(screen.getByText("Aucun résultat")).toBeInTheDocument()
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Réinitialiser les filtres" })[1]!,
+    )
+    expect(replaceMock).toHaveBeenCalledWith("/tasks", { scroll: false })
   })
 
   it("should clear the URL when the filter row reset button is tapped", () => {

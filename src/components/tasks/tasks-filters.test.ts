@@ -43,15 +43,30 @@ describe("parseTasksFilters", () => {
     expect(parse("")).toEqual({
       status: DEFAULT_TASK_STATUS_CHIP,
       sources: [],
+      labelIds: [],
       sort: null,
       order: "desc",
     })
   })
 
   it("should read every supported param", () => {
-    expect(parse("status=done&source=REGIE,LINEAR&sort=estimate&order=asc")).toEqual(
-      { status: "done", sources: ["LINEAR", "REGIE"], sort: "estimate", order: "asc" },
-    )
+    expect(
+      parse(
+        "status=done&source=REGIE,LINEAR&labelIds=l2,l1&sort=estimate&order=asc",
+      ),
+    ).toEqual({
+      status: "done",
+      sources: ["LINEAR", "REGIE"],
+      labelIds: ["l1", "l2"],
+      sort: "estimate",
+      order: "asc",
+    })
+  })
+
+  it("should dedupe, trim and sort label ids and drop empty entries", () => {
+    expect(parse("labelIds=b, a ,,b,a,").labelIds).toEqual(["a", "b"])
+    expect(parse("labelIds=").labelIds).toEqual([])
+    expect(parse("labelIds=,, ,").labelIds).toEqual([])
   })
 
   it("should fall back to the default chip when status is empty or unknown", () => {
@@ -95,16 +110,32 @@ describe("serializeTasksFilters", () => {
     const params = serializeTasksFilters({
       status: "pending",
       sources: [],
+      labelIds: [],
       sort: null,
       order: "asc",
     })
     expect(params.toString()).toBe("")
   })
 
+  it("should write label ids sorted and deduped, and omit them when empty", () => {
+    const base: TasksUrlFilters = {
+      status: "pending",
+      sources: [],
+      labelIds: ["b", "a", "b", " "],
+      sort: null,
+      order: "desc",
+    }
+    expect(serializeTasksFilters(base).get("labelIds")).toBe("a,b")
+    expect(serializeTasksFilters({ ...base, labelIds: [] }).has("labelIds")).toBe(
+      false,
+    )
+  })
+
   it("should omit the default order for a given sort", () => {
     const params = serializeTasksFilters({
       status: "pending",
       sources: [],
+      labelIds: [],
       sort: "estimate",
       order: "desc",
     })
@@ -115,6 +146,7 @@ describe("serializeTasksFilters", () => {
     const params = serializeTasksFilters({
       status: "all",
       sources: ["LINEAR", "MANUAL"],
+      labelIds: [],
       sort: "createdAt",
       order: "asc",
     })
@@ -128,6 +160,7 @@ describe("serializeTasksFilters", () => {
     const filters: TasksUrlFilters = {
       status: "invoiced",
       sources: ["REGIE"],
+      labelIds: ["l1", "l2"],
       sort: "estimate",
       order: "asc",
     }
@@ -138,6 +171,7 @@ describe("serializeTasksFilters", () => {
     const params = serializeTasksFilters({
       status: "pending",
       sources: ["MANUAL", "LINEAR", "MANUAL"],
+      labelIds: [],
       sort: null,
       order: "desc",
     })
@@ -185,6 +219,7 @@ describe("hasActiveTaskFilters", () => {
     sources: [],
     clientIds: [],
     projectIds: [],
+    labelIds: [],
     sort: null,
   } as const
 
@@ -212,6 +247,10 @@ describe("hasActiveTaskFilters", () => {
   it("should return true when a client or a project is selected", () => {
     expect(hasActiveTaskFilters({ ...idle, clientIds: ["c1"] })).toBe(true)
     expect(hasActiveTaskFilters({ ...idle, projectIds: ["p1"] })).toBe(true)
+  })
+
+  it("should return true when only a label is selected", () => {
+    expect(hasActiveTaskFilters({ ...idle, labelIds: ["l1"] })).toBe(true)
   })
 
   it("should return true when a sort is set", () => {

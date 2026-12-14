@@ -2101,6 +2101,155 @@ textarea {
   color: var(--text-3);
   white-space: nowrap;
 }
+.filter-option-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+}
+
+/* =====================================================================
+   Labels (chips, picker, color picker)
+   ===================================================================== */
+
+.label-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 160px;
+  border-radius: var(--radius-pill);
+  background: var(--label-bg);
+  color: var(--label-fg);
+  border: 1px solid var(--label-border);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.label-chip-sm {
+  padding: 1px 8px;
+  font-size: 11px;
+}
+.label-chip-md {
+  padding: 3px 10px;
+  font-size: 11.5px;
+}
+.label-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.label-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.label-chip-remove:hover {
+  background: var(--bg-hover);
+}
+.label-chip-remove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.label-chip-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.label-chip-more {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-2);
+  padding: 1px 4px;
+}
+.task-labels-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.task-labels-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11px;
+  cursor: pointer;
+}
+.task-labels-btn:hover:not(:disabled) {
+  color: var(--text-1);
+  background: var(--bg-hover);
+}
+.task-labels-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.task-labels-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.task-labels-popover {
+  position: fixed;
+  z-index: 60;
+  padding: 12px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.label-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.label-picker-message {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.label-color-picker {
+  display: grid;
+  grid-template-columns: repeat(5, 28px);
+  gap: 8px;
+}
+.label-color-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius-pill);
+  color: var(--text-0);
+  cursor: pointer;
+}
+.label-color-swatch:hover {
+  border-color: var(--bg-hover);
+}
+.label-color-swatch.is-selected {
+  border-color: var(--text-0);
+}
+.label-color-swatch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .filter-pop-empty {
   padding: 18px 12px;
   text-align: center;

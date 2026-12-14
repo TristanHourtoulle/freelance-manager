@@ -26,7 +26,8 @@ model User {
   projects           Project[]
   tasks              Task[]
   timeEntries        TimeEntry[]
-  taskGroups         TaskGroup[]
+  labels             Label[]
+  taskGroups        TaskGroup[]
   invoices           Invoice[]
   quotes             Quote[]
   payments           Payment[]
@@ -378,6 +379,7 @@ model Task {
 
   invoiceLines InvoiceLine[]
   timeEntries  TimeEntry[]
+  labels       TaskLabel[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -420,6 +422,39 @@ model TimeEntry {
   @@index([taskId, date])
   @@index([userId, date])
   @@map("time_entries")
+}
+
+// ---------- Label ----------
+//
+// User-defined tags attached to tasks through `TaskLabel`. Deleting a label
+// only removes join rows, never tasks.
+
+model Label {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  color     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tasks TaskLabel[]
+
+  @@unique([userId, name])
+  @@index([userId])
+  @@map("labels")
+}
+
+model TaskLabel {
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  labelId   String
+  label     Label    @relation(fields: [labelId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([taskId, labelId])
+  @@index([labelId])
+  @@map("task_labels")
 }
 
 // ---------- Invoice ----------

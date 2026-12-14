@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/icon"
 import { MobileTopbar } from "@/components/mobile/mobile-topbar"
 import { fmtEUR, initials, avatarColor, fmtRelative } from "@/lib/format"
 import { useClients } from "@/hooks/use-clients"
+import { useLabels } from "@/hooks/use-labels"
 import {
   useTasks,
   useTaskCounts,
@@ -24,6 +25,7 @@ import {
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { SortMenu } from "@/components/ui/sort-menu"
 import { TasksSelectionFilter } from "@/components/tasks/tasks-selection-filter"
+import { TasksLabelFilter } from "@/components/tasks/tasks-label-filter"
 import { useTasksFilters } from "@/components/tasks/use-tasks-filters"
 import {
   DEFAULT_TASK_STATUS_CHIP,
@@ -44,6 +46,7 @@ import { NonBillableDialog } from "@/components/tasks/non-billable-dialog"
 import { useToast } from "@/components/providers/toast-provider"
 import { TaskIdLink } from "@/components/ui/task-id-link"
 import { TaskEffortInput } from "@/components/tasks/task-effort-input"
+import { TaskLabelsCell } from "@/components/tasks/task-labels-cell"
 import { InfiniteScrollSentinel } from "@/components/ui/infinite-scroll-sentinel"
 
 export function MobileTasksPage() {
@@ -58,12 +61,15 @@ export function MobileTasksPage() {
     order,
     clientIds,
     projectIds,
+    labelIds,
     setStatus,
     setSources,
+    setLabelIds,
     setSort,
     setSelection,
     resetFilters,
   } = useTasksFilters(projects)
+  const { data: labels = [] } = useLabels()
   const {
     data: tasks = [],
     fetchNextPage,
@@ -74,6 +80,7 @@ export function MobileTasksPage() {
   } = useTasks({
     clientIds,
     projectIds,
+    labelIds,
     source: sources,
     ...(sort ? { sort, order } : {}),
     ...statusChipToApi(filter),
@@ -81,6 +88,7 @@ export function MobileTasksPage() {
   const { data: counts } = useTaskCounts({
     clientIds,
     projectIds,
+    labelIds,
     source: sources,
   })
   const projectById = useMemo(
@@ -113,7 +121,10 @@ export function MobileTasksPage() {
   )
 
   const hasNarrowingFilters =
-    clientIds.length > 0 || projectIds.length > 0 || sources.length > 0
+    clientIds.length > 0 ||
+    projectIds.length > 0 ||
+    labelIds.length > 0 ||
+    sources.length > 0
   const isSettled = !isPending && !isPlaceholderData
   const isListEmpty = isSettled && filtered.length === 0
 
@@ -280,12 +291,18 @@ export function MobileTasksPage() {
               projectIds={projectIds}
               onSelectionChange={setSelection}
             />
+            <TasksLabelFilter
+              labels={labels}
+              labelIds={labelIds}
+              onLabelIdsChange={setLabelIds}
+            />
             {hasActiveTaskFilters({
               searchTerm: "",
               status: filter,
               sources,
               clientIds,
               projectIds,
+              labelIds,
               sort,
             }) && (
               <button
@@ -413,6 +430,7 @@ export function MobileTasksPage() {
                           </span>
                         )}
                       </button>
+                      <TaskLabelsCell task={t} />
                       <div className="task-meta">
                         <span>
                           <Icon name="clock" size={11} /> {t.estimate ?? "—"}j

@@ -1,5 +1,6 @@
 import { z } from "zod/v4"
 import { validateBillability } from "@/domain/tasks/billability"
+import { taskLabelIdsSchema } from "@/lib/schemas/label"
 import { externalRefSchema } from "@/lib/schemas/project"
 
 export const taskStatusSchema = z.enum([
@@ -104,6 +105,14 @@ export type TaskCreateInput = z.input<typeof taskCreateSchema>
  */
 export const taskCreateBodySchema = taskCreateSchema
   .omit({ source: true, externalRef: true })
-  .extend({ externalRef: externalRefSchema.optional() })
+  .extend({
+    externalRef: externalRefSchema.optional(),
+    labelIds: taskLabelIdsSchema.optional(),
+  })
 
 export type TaskCreateBodyInput = z.input<typeof taskCreateBodySchema>
+
+/** Body of `PUT /api/tasks/[id]/labels`: the complete new label set. */
+export const taskLabelsPutBodySchema = z.object({
+  labelIds: taskLabelIdsSchema,
+})

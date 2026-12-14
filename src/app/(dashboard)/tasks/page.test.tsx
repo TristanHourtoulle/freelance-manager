@@ -38,6 +38,7 @@ vi.mock("@/hooks/use-tasks", () => ({
   useTaskCounts: (filters: unknown) => useTaskCountsMock(filters),
   useSyncLinear: () => ({ mutate: vi.fn(), isPending: false }),
   useUpdateTaskEffort: () => ({ mutate: vi.fn(), isPending: false }),
+  useSetTaskLabels: () => ({ mutate: vi.fn(), isPending: false }),
   useSetTaskBillability: () => ({
     mutate: setBillabilityMock,
     isPending: false,
@@ -76,6 +77,20 @@ vi.mock("@/hooks/use-clients", () => ({
     ],
   }),
   useClientsBillable: () => useClientsBillableMock(),
+}))
+
+vi.mock("@/hooks/use-labels", () => ({
+  useLabels: () => ({
+    data: [
+      {
+        id: "label-1",
+        name: "Urgent",
+        color: "#ef4444",
+        taskCount: 1,
+        createdAt: "2026-01-01T00:00:00Z",
+      },
+    ],
+  }),
 }))
 
 vi.mock("@/hooks/use-projects", () => ({
@@ -126,6 +141,7 @@ function buildTask(overrides: Partial<TaskDTO> = {}): TaskDTO {
     billable: true,
     nonBillableReason: null,
     nonBillableNote: null,
+    labels: [],
     ...overrides,
   }
 }
@@ -506,6 +522,50 @@ describe("DesktopTasksPage", () => {
     expect(
       screen.getByRole("button", { name: /Estimation · croissante/ }),
     ).toBeInTheDocument()
+  })
+
+  it("passes labelIds from the URL to the list and the pill counters", () => {
+    mockTasks({ data: [buildTask()] })
+    setUrl("labelIds=label-1")
+
+    render(<DesktopTasksPage />)
+
+    expect(lastTasksFilters()).toMatchObject({ labelIds: ["label-1"] })
+    expect(useTaskCountsMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ labelIds: ["label-1"] }),
+    )
+    expect(
+      screen.getByRole("button", { name: "Étiquettes 1" }),
+    ).toBeInTheDocument()
+  })
+
+  it("writes the picked label to the URL while keeping the other filters", () => {
+    mockTasks({ data: [buildTask()] })
+    setUrl("status=all&clientIds=client-1")
+
+    render(<DesktopTasksPage />)
+    fireEvent.click(screen.getByRole("button", { name: "Étiquettes 0" }))
+    fireEvent.click(screen.getByRole("option", { name: "Urgent" }))
+
+    expect(replaceMock).toHaveBeenCalledWith(
+      "/tasks?status=all&labelIds=label-1&clientIds=client-1",
+      { scroll: false },
+    )
+  })
+
+  it("shows the reset button and the no-result state when a label alone empties the list", () => {
+    mockTasks({ data: [] })
+    setUrl("labelIds=label-1")
+
+    render(<DesktopTasksPage />)
+
+    expect(screen.getByText("Aucun résultat")).toBeInTheDocument()
+    const buttons = screen.getAllByRole("button", {
+      name: "Réinitialiser les filtres",
+    })
+    expect(buttons).toHaveLength(2)
+    fireEvent.click(buttons[1]!)
+    expect(replaceMock).toHaveBeenCalledWith("/tasks", { scroll: false })
   })
 
   it("changes the source while keeping the other filters in the URL", () => {

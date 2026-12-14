@@ -29,19 +29,19 @@ interface SearchParamsReader {
  *
  * @param search - The current search params.
  * @param pluralKey - The comma-separated list param (e.g. `clientIds`).
- * @param singularKey - The legacy single-value param (e.g. `clientId`).
+ * @param singularKey - The legacy single-value param (e.g. `clientId`); omit when the list has none.
  * @returns The deduped ids, plural values first.
  */
 export function parseIdListParam(
   search: SearchParamsReader,
   pluralKey: string,
-  singularKey: string,
+  singularKey?: string,
 ): string[] {
   const values = (search.get(pluralKey) ?? "")
     .split(",")
     .map((v) => v.trim())
     .filter(Boolean)
-  const legacy = search.get(singularKey)
+  const legacy = singularKey ? search.get(singularKey) : null
   if (legacy) values.push(legacy)
   return [...new Set(values)]
 }

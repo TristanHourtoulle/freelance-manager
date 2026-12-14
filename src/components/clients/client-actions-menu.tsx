@@ -1,6 +1,8 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
+import { useClickOutside } from "@/hooks/use-click-outside"
+import { useEscapeKey } from "@/hooks/use-escape-key"
 import { Icon } from "@/components/ui/icon"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useToast } from "@/components/providers/toast-provider"
@@ -45,25 +47,11 @@ export function ClientActionsMenu({
   const archive = useArchiveClient()
   const remove = useDeleteClient()
 
-  useEffect(() => {
-    function onClick(e: MouseEvent) {
-      if (
-        wrapperRef.current &&
-        !wrapperRef.current.contains(e.target as Node)
-      ) {
-        setOpen(false)
-      }
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false)
-    }
-    document.addEventListener("mousedown", onClick)
-    document.addEventListener("keydown", onKey)
-    return () => {
-      document.removeEventListener("mousedown", onClick)
-      document.removeEventListener("keydown", onKey)
-    }
-  }, [])
+  useClickOutside([wrapperRef], () => setOpen(false), {
+    enabled: open,
+    events: ["mousedown"],
+  })
+  useEscapeKey(() => setOpen(false), open)
 
   function handleDuplicate() {
     setOpen(false)

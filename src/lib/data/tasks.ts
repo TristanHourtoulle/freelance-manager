@@ -28,8 +28,9 @@ import {
  * impossible empty `IN ()`.
  *
  * @param userId - Owner of the tasks; every count is scoped to this user.
- * @param filters - Optional client / project / source multi-select narrowing
- *   from the page filters (`source` is cast to text to match the enum column).
+ * @param filters - Optional client / project / source / label multi-select
+ *   narrowing from the page filters (`source` is cast to text to match the
+ *   enum column; labels match with OR, via the `task_labels` join table).
  * @returns The normalized chip counts, including `unestimatedCount`.
  */
 export async function getTaskCountsSummary(
@@ -44,6 +45,8 @@ export async function getTaskCountsSummary(
       : null
   const sources =
     filters.sources && filters.sources.length > 0 ? filters.sources : null
+  const labelIds =
+    filters.labelIds && filters.labelIds.length > 0 ? filters.labelIds : null
   const rows = await prisma.$queryRaw<TaskCountsAggregateRow[]>`
     SELECT
       COUNT(*) FILTER (WHERE t."status" IN ('PENDING_INVOICE', 'DONE', 'IN_PROGRESS'))::int AS "all",
@@ -62,6 +65,10 @@ export async function getTaskCountsSummary(
       AND (${clientIds}::text[] IS NULL OR t."clientId" = ANY(${clientIds}::text[]))
       AND (${projectIds}::text[] IS NULL OR t."projectId" = ANY(${projectIds}::text[]))
       AND (${sources}::text[] IS NULL OR t."source"::text = ANY(${sources}::text[]))
+      AND (${labelIds}::text[] IS NULL OR EXISTS (
+        SELECT 1 FROM task_labels tl
+        WHERE tl."taskId" = t."id" AND tl."labelId" = ANY(${labelIds}::text[])
+      ))
   `
   return buildTaskCountsSummary(rows[0])
 }
