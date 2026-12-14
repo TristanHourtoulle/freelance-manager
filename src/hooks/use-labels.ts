@@ -44,26 +44,27 @@ function invalidateLabelGraph(qc: QueryClient) {
 }
 
 /**
- * Builds the shared error handler: a 409 (duplicate name) is left to the
- * caller's form to display inline, anything else raises a French toast.
+ * Shared toast wiring for the label mutations. `onError` leaves a 409
+ * (duplicate name) to the caller's form to display inline and raises a French
+ * error toast for anything else.
  */
-function useLabelErrorToast(title: string) {
+function useLabelToasts(errorTitle: string) {
   const { toast } = useToast()
-  return (e: unknown) => {
+  const onError = (e: unknown) => {
     if (isApiErrorWithStatus(e, 409)) return
     toast({
       variant: "error",
-      title,
+      title: errorTitle,
       description: e instanceof Error ? e.message : String(e),
     })
   }
+  return { toast, onError }
 }
 
 /** Create a label. A 409 rejection is rethrown to the caller without a toast. */
 export function useCreateLabel() {
   const qc = useQueryClient()
-  const { toast } = useToast()
-  const onError = useLabelErrorToast("Étiquette non créée")
+  const { toast, onError } = useLabelToasts("Étiquette non créée")
   return useMutation({
     mutationFn: (input: CreateLabelPayload) =>
       api.post<LabelDTO>("/api/labels", input),
@@ -78,8 +79,7 @@ export function useCreateLabel() {
 /** Rename and/or recolor a label. A 409 rejection is left to the caller. */
 export function useUpdateLabel() {
   const qc = useQueryClient()
-  const { toast } = useToast()
-  const onError = useLabelErrorToast("Étiquette non modifiée")
+  const { toast, onError } = useLabelToasts("Étiquette non modifiée")
   return useMutation({
     mutationFn: ({ id, ...input }: UpdateLabelPayload) =>
       api.patch<LabelDTO>(`/api/labels/${id}`, input),
@@ -94,8 +94,7 @@ export function useUpdateLabel() {
 /** Delete a label; the tasks that carried it are kept. */
 export function useDeleteLabel() {
   const qc = useQueryClient()
-  const { toast } = useToast()
-  const onError = useLabelErrorToast("Étiquette non supprimée")
+  const { toast, onError } = useLabelToasts("Étiquette non supprimée")
   return useMutation({
     mutationFn: (id: string) => api.delete<void>(`/api/labels/${id}`),
     onSuccess: () => {
