@@ -35,6 +35,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { TaskIdLink } from "@/components/ui/task-id-link"
 import { TaskEffortInput } from "@/components/tasks/task-effort-input"
 import { NonBillableDialog } from "@/components/tasks/non-billable-dialog"
+import { CreateTaskDialog } from "@/components/tasks/create-task-dialog"
 import { TaskSelectionBar } from "@/components/tasks/task-selection-bar"
 import { TasksLoadingSkeleton } from "@/components/tasks/tasks-loading-skeleton"
 import {
@@ -80,6 +81,7 @@ export function DesktopTasksPage() {
     taskIds: string[]
     fromSelection: boolean
   } | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
 
   const { data: clients = [] } = useClients()
   const { data: billable } = useClientsBillable()
@@ -316,6 +318,14 @@ export function DesktopTasksPage() {
           </div>
         </div>
         <div className="page-actions">
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setCreateOpen(true)}
+          >
+            <Icon name="plus" size={14} />
+            Nouvelle tâche
+          </button>
           <button
             className="btn btn-secondary"
             onClick={doSync}
@@ -697,6 +707,12 @@ export function DesktopTasksPage() {
           }
         />
       )}
+
+      <CreateTaskDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        defaultProjectId={projectIds.length === 1 ? projectIds[0] : undefined}
+      />
 
       <NonBillableDialog
         open={billabilityDialog !== null}
