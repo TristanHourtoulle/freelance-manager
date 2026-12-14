@@ -12,21 +12,27 @@ import type { ClientDTO } from "@/hooks/use-clients"
 import type { ProjectDTO } from "@/hooks/use-projects"
 import type { TaskCountsSummary } from "@/hooks/use-tasks"
 import type { TasksSelection } from "@/components/tasks/use-tasks-selection"
+import { SortMenu } from "@/components/ui/sort-menu"
+import type {
+  TaskSortId,
+  TaskSortOrder,
+  TaskSourceId,
+  TaskStatusChipId,
+} from "@/components/tasks/tasks-filters"
+import {
+  TASK_SORT_OPTIONS,
+  fromSortOptionId,
+  toSortOptionId,
+} from "@/components/tasks/tasks-sort-options"
 
-/**
- * The status chips of the Tasks page filter bar.
- */
-export type StatusFilterId =
-  | "all"
-  | "pending"
-  | "done"
-  | "in_progress"
-  | "non_billable"
+type SourceChipId = "all" | TaskSourceId
 
-/**
- * The status the Tasks page opens on: ready-to-bill tasks.
- */
-export const DEFAULT_STATUS_FILTER: StatusFilterId = "pending"
+const SOURCE_OPTIONS: readonly { id: SourceChipId; label: string }[] = [
+  { id: "all", label: "Tout" },
+  { id: "LINEAR", label: "Linear" },
+  { id: "REGIE", label: "Régie" },
+  { id: "MANUAL", label: "Manuelle" },
+]
 
 const CLIENTS_GROUP_ID = "clients"
 
@@ -36,8 +42,13 @@ const CLIENTS_GROUP_ID = "clients"
 export interface TasksFilterBarProps {
   searchTerm: string
   onSearchTermChange: (value: string) => void
-  statusFilter: StatusFilterId
-  onStatusFilterChange: (value: StatusFilterId) => void
+  statusFilter: TaskStatusChipId
+  onStatusFilterChange: (value: TaskStatusChipId) => void
+  sources: readonly TaskSourceId[]
+  onSourcesChange: (sources: TaskSourceId[]) => void
+  sort: TaskSortId | null
+  order: TaskSortOrder
+  onSortChange: (sort: TaskSortId | null, order: TaskSortOrder) => void
   counts: TaskCountsSummary | undefined
   clients: readonly ClientDTO[]
   projects: readonly ProjectDTO[]
@@ -51,8 +62,10 @@ function clientLabel(client: ClientDTO): string {
 }
 
 /**
- * The Tasks page filter row: free-text search, status segmented control and
- * one client/project multi-select {@link FilterCombobox}.
+ * The Tasks page filter row: free-text search, status and source segmented
+ * controls, a sort menu and one client/project multi-select
+ * {@link FilterCombobox}. Status, source and sort are URL-backed by the
+ * caller; this component is purely controlled.
  *
  * Inside the combobox, clients form the first section and projects are
  * grouped under their client. When clients are selected, project options
@@ -71,6 +84,11 @@ export function TasksFilterBar({
   onSearchTermChange,
   statusFilter,
   onStatusFilterChange,
+  sources,
+  onSourcesChange,
+  sort,
+  order,
+  onSortChange,
   counts,
   clients,
   projects,
@@ -78,6 +96,16 @@ export function TasksFilterBar({
   projectIds,
   onSelectionChange,
 }: TasksFilterBarProps) {
+  // Several sources (hand-written or shared URL) match no single segment:
+  // "multiple" is not an option, so no segment is shown as pressed instead of
+  // misreporting "Tout" while the server filters on those sources.
+  const sourceValue: SourceChipId | "multiple" =
+    sources.length === 0
+      ? "all"
+      : sources.length === 1 && sources[0]
+        ? sources[0]
+        : "multiple"
+
   const visibleProjects = useMemo(
     () =>
       clientIds.length === 0
@@ -160,7 +188,7 @@ export function TasksFilterBar({
         />
       </div>
       <div className="row gap-12" style={{ flexWrap: "wrap" }}>
-        <SegmentedControl<StatusFilterId>
+        <SegmentedControl<TaskStatusChipId>
           options={[
             { id: "all", label: "Tout", count: counts?.all },
             { id: "pending", label: "À facturer", count: counts?.pending },
@@ -179,6 +207,24 @@ export function TasksFilterBar({
           value={statusFilter}
           onChange={onStatusFilterChange}
           label="Filtrer par statut"
+        />
+        <SegmentedControl<SourceChipId | "multiple">
+          options={SOURCE_OPTIONS}
+          value={sourceValue}
+          onChange={(id) => {
+            if (id === "multiple") return
+            onSourcesChange(id === "all" ? [] : [id])
+          }}
+          label="Filtrer par source"
+        />
+        <SortMenu
+          label="Trier"
+          options={TASK_SORT_OPTIONS}
+          value={toSortOptionId(sort, order)}
+          onChange={(id) => {
+            const next = fromSortOptionId(id)
+            onSortChange(next.sort, next.order)
+          }}
         />
         <FilterCombobox
           label="Filtres"

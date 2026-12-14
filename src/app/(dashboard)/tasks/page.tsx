@@ -38,12 +38,12 @@ import { NonBillableDialog } from "@/components/tasks/non-billable-dialog"
 import { CreateTaskDialog } from "@/components/tasks/create-task-dialog"
 import { TaskSelectionBar } from "@/components/tasks/task-selection-bar"
 import { TasksLoadingSkeleton } from "@/components/tasks/tasks-loading-skeleton"
+import { TasksFilterBar } from "@/components/tasks/tasks-filter-bar"
 import {
-  DEFAULT_STATUS_FILTER,
-  TasksFilterBar,
-  type StatusFilterId,
-} from "@/components/tasks/tasks-filter-bar"
-import { useTasksSelection } from "@/components/tasks/use-tasks-selection"
+  DEFAULT_TASK_STATUS_CHIP,
+  statusChipToApi,
+} from "@/components/tasks/tasks-filters"
+import { useTasksFilters } from "@/components/tasks/use-tasks-filters"
 
 const MobileTasksPage = dynamic(
   () => import("./mobile").then((m) => m.MobileTasksPage),
@@ -73,9 +73,6 @@ export function DesktopTasksPage() {
   const router = useRouter()
 
   const [searchTerm, setSearchTerm] = useState("")
-  const [statusFilter, setStatusFilter] = useState<StatusFilterId>(
-    DEFAULT_STATUS_FILTER,
-  )
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [billabilityDialog, setBillabilityDialog] = useState<{
     taskIds: string[]
@@ -87,7 +84,19 @@ export function DesktopTasksPage() {
   const { data: billable } = useClientsBillable()
   const { data: projects } = useAllProjects()
   const { data: invoices = [] } = useInvoices()
-  const { clientIds, projectIds, setSelection } = useTasksSelection(projects)
+  const {
+    status: statusFilter,
+    sources,
+    sort,
+    order,
+    clientIds,
+    projectIds,
+    setStatus,
+    setSources,
+    setSort,
+    setSelection,
+    resetFilters: resetUrlFilters,
+  } = useTasksFilters(projects)
 
   const {
     data: tasks = [],
@@ -96,7 +105,13 @@ export function DesktopTasksPage() {
     isFetchingNextPage,
     isPending,
     isPlaceholderData,
-  } = useTasks({ clientIds, projectIds })
+  } = useTasks({
+    clientIds,
+    projectIds,
+    source: sources,
+    ...(sort ? { sort, order } : {}),
+    ...statusChipToApi(statusFilter),
+  })
   const { data: settings } = useSettings()
   const sync = useSyncLinear()
   const setBillability = useSetTaskBillability()
@@ -108,39 +123,23 @@ export function DesktopTasksPage() {
   const isSyncOld =
     Boolean(settings) && isSyncStale(settings?.linearLastSyncedAt)
 
-  const { data: counts } = useTaskCounts({ clientIds, projectIds })
+  const { data: counts } = useTaskCounts({
+    clientIds,
+    projectIds,
+    source: sources,
+  })
   const visibleCount = counts ? counts[statusFilter] : null
   const unestimatedCount = counts?.unestimatedCount ?? 0
 
-  const filtered = useMemo(
-    () =>
-      tasks.filter((t) => {
-        if (
-          searchTerm &&
-          !`${t.linearIdentifier} ${t.title}`
-            .toLowerCase()
-            .includes(searchTerm.toLowerCase())
-        )
-          return false
-        if (statusFilter === "pending" && t.status !== "PENDING_INVOICE")
-          return false
-        if (statusFilter === "done" && t.status !== "DONE") return false
-        if (statusFilter === "in_progress" && t.status !== "IN_PROGRESS")
-          return false
-        if (statusFilter === "non_billable" && t.billable) return false
-        if (
-          statusFilter === "all" &&
-          !["PENDING_INVOICE", "DONE", "IN_PROGRESS"].includes(t.status)
-        )
-          return false
-        if (clientIds.length > 0 && !clientIds.includes(t.clientId))
-          return false
-        if (projectIds.length > 0 && !projectIds.includes(t.projectId))
-          return false
-        return true
-      }),
-    [tasks, searchTerm, statusFilter, clientIds, projectIds],
-  )
+  // Status, source, client, project and sort are applied by the server; only
+  // the free-text search narrows the loaded pages locally.
+  const filtered = useMemo(() => {
+    const needle = searchTerm.toLowerCase()
+    if (!needle) return tasks
+    return tasks.filter((t) =>
+      `${t.linearIdentifier} ${t.title}`.toLowerCase().includes(needle),
+    )
+  }, [tasks, searchTerm])
 
   type Group = {
     clientId: string
@@ -176,15 +175,16 @@ export function DesktopTasksPage() {
   }
 
   const hasNarrowingFilters =
-    searchTerm !== "" || clientIds.length > 0 || projectIds.length > 0
-  const hasActiveFilters =
-    hasNarrowingFilters || statusFilter !== DEFAULT_STATUS_FILTER
+    searchTerm !== "" ||
+    clientIds.length > 0 ||
+    projectIds.length > 0 ||
+    sources.length > 0
   const isSettled = !isPending && !isPlaceholderData
+  const isListEmpty = isSettled && groups.length === 0
 
   function resetFilters() {
     setSearchTerm("")
-    setStatusFilter(DEFAULT_STATUS_FILTER)
-    setSelection({ clientIds: [], projectIds: [] })
+    resetUrlFilters()
   }
 
   const selectedTasks = tasks.filter((t) => selected.has(t.id))
@@ -364,7 +364,12 @@ export function DesktopTasksPage() {
         searchTerm={searchTerm}
         onSearchTermChange={setSearchTerm}
         statusFilter={statusFilter}
-        onStatusFilterChange={setStatusFilter}
+        onStatusFilterChange={setStatus}
+        sources={sources}
+        onSourcesChange={setSources}
+        sort={sort}
+        order={order}
+        onSortChange={setSort}
         counts={counts}
         clients={clients}
         projects={projects}
@@ -378,18 +383,22 @@ export function DesktopTasksPage() {
         aria-busy={isPlaceholderData || undefined}
       >
         {isPending && <TasksLoadingSkeleton />}
-        {isSettled && groups.length === 0 && tasks.length === 0 && (
-          <div className="card">
-            <div className="empty">
-              <div className="empty-title">Aucune task</div>
-              <div>Ajuste les filtres ou lance une sync</div>
+        {isListEmpty &&
+          !hasNarrowingFilters &&
+          statusFilter === DEFAULT_TASK_STATUS_CHIP &&
+          counts?.all === 0 && (
+            <div className="card">
+              <div className="empty">
+                <div className="empty-title">Aucune task</div>
+                <div>Ajuste les filtres ou lance une sync</div>
+              </div>
             </div>
-          </div>
-        )}
-        {isSettled &&
-          groups.length === 0 &&
-          tasks.length > 0 &&
-          !hasActiveFilters && (
+          )}
+        {isListEmpty &&
+          !hasNarrowingFilters &&
+          statusFilter === DEFAULT_TASK_STATUS_CHIP &&
+          counts !== undefined &&
+          counts.all !== 0 && (
             <div className="card">
               <div className="empty">
                 <div className="empty-title">Aucune task à facturer</div>
@@ -400,34 +409,28 @@ export function DesktopTasksPage() {
                 <button
                   className="btn btn-secondary btn-sm"
                   style={{ marginTop: 12 }}
-                  onClick={() => setStatusFilter("all")}
+                  onClick={() => setStatus("all")}
                 >
                   Voir toutes les tasks
                 </button>
               </div>
             </div>
           )}
-        {isSettled &&
-          groups.length === 0 &&
-          tasks.length > 0 &&
-          hasActiveFilters &&
-          statusFilter === "all" &&
-          !hasNarrowingFilters && (
-            <div className="card">
-              <div className="empty">
-                <div className="empty-title">Aucune task active</div>
-                <div>
-                  Toutes tes tasks sont en backlog ou annulées, elles ne sont
-                  pas affichées ici
-                </div>
+        {isListEmpty && !hasNarrowingFilters && statusFilter === "all" && (
+          <div className="card">
+            <div className="empty">
+              <div className="empty-title">Aucune task active</div>
+              <div>
+                Toutes tes tasks sont en backlog ou annulées, elles ne sont pas
+                affichées ici
               </div>
             </div>
-          )}
-        {isSettled &&
-          groups.length === 0 &&
-          tasks.length > 0 &&
-          hasActiveFilters &&
-          (statusFilter !== "all" || hasNarrowingFilters) && (
+          </div>
+        )}
+        {isListEmpty &&
+          (hasNarrowingFilters ||
+            (statusFilter !== "all" &&
+              statusFilter !== DEFAULT_TASK_STATUS_CHIP)) && (
             <div className="card">
               <div className="empty">
                 <div className="empty-title">Aucun résultat</div>

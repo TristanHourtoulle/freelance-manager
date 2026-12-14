@@ -8,7 +8,8 @@ const {
   useTaskCountsMock,
   useClientsBillableMock,
   useSettingsMock,
-  searchParamsMock,
+  urlState,
+  replaceMock,
   setBillabilityMock,
   bulkBillabilityMock,
 } = vi.hoisted(() => ({
@@ -16,18 +17,16 @@ const {
   useTaskCountsMock: vi.fn(),
   useClientsBillableMock: vi.fn(),
   useSettingsMock: vi.fn(),
-  searchParamsMock: vi.fn<(key: string) => string | null>(() => null),
+  urlState: { query: "" },
+  replaceMock: vi.fn(),
   setBillabilityMock: vi.fn(),
   bulkBillabilityMock: vi.fn(),
 }))
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: replaceMock }),
   usePathname: () => "/tasks",
-  useSearchParams: () => ({
-    get: (key: string) => searchParamsMock(key),
-    toString: () => "",
-  }),
+  useSearchParams: () => new URLSearchParams(urlState.query),
 }))
 
 vi.mock("next/dynamic", () => ({
@@ -35,8 +34,8 @@ vi.mock("next/dynamic", () => ({
 }))
 
 vi.mock("@/hooks/use-tasks", () => ({
-  useTasks: () => useTasksMock(),
-  useTaskCounts: () => useTaskCountsMock(),
+  useTasks: (filters: unknown) => useTasksMock(filters),
+  useTaskCounts: (filters: unknown) => useTaskCountsMock(filters),
   useSyncLinear: () => ({ mutate: vi.fn(), isPending: false }),
   useUpdateTaskEffort: () => ({ mutate: vi.fn(), isPending: false }),
   useSetTaskBillability: () => ({
@@ -151,10 +150,16 @@ function countsFromTasks(tasks: TaskDTO[]) {
   }
 }
 
+/**
+ * Mocks the data hooks. `data` is what the server returns for the active
+ * filters (filtering is server-side); `counts` overrides the status counts,
+ * which otherwise derive from `data`.
+ */
 function mockTasks(opts: {
   data: TaskDTO[]
   isPending?: boolean
   isPlaceholderData?: boolean
+  counts?: ReturnType<typeof countsFromTasks>
 }) {
   useTasksMock.mockReturnValue({
     data: opts.data,
@@ -167,8 +172,20 @@ function mockTasks(opts: {
   useTaskCountsMock.mockReturnValue(
     opts.isPending
       ? { data: undefined, isPending: true }
-      : { data: countsFromTasks(opts.data), isPending: false },
+      : {
+          data: opts.counts ?? countsFromTasks(opts.data),
+          isPending: false,
+        },
   )
+}
+
+function setUrl(query: string) {
+  urlState.query = query
+}
+
+function lastTasksFilters(): Record<string, unknown> {
+  const calls = useTasksMock.mock.calls
+  return calls[calls.length - 1]?.[0] as Record<string, unknown>
 }
 
 function mockBillable(totalCount: number, totalValue: number) {
@@ -192,8 +209,8 @@ describe("DesktopTasksPage", () => {
     useTaskCountsMock.mockReset()
     useClientsBillableMock.mockReset()
     useSettingsMock.mockReset()
-    searchParamsMock.mockReset()
-    searchParamsMock.mockReturnValue(null)
+    replaceMock.mockReset()
+    setUrl("")
     mockBillable(0, 0)
     mockLastSync(null)
   })
@@ -359,7 +376,10 @@ describe("DesktopTasksPage", () => {
   })
 
   it("explains the default status scope instead of blaming filters nobody set", () => {
-    mockTasks({ data: [buildTask({ status: "BACKLOG" })] })
+    mockTasks({
+      data: [],
+      counts: { ...countsFromTasks([buildTask({ status: "DONE" })]) },
+    })
 
     render(<DesktopTasksPage />)
 
@@ -375,13 +395,22 @@ describe("DesktopTasksPage", () => {
   })
 
   it("widens to the active scope in one click and still explains backlog-only data", () => {
-    mockTasks({ data: [buildTask({ status: "BACKLOG" })] })
+    mockTasks({
+      data: [],
+      counts: { ...countsFromTasks([buildTask({ status: "DONE" })]) },
+    })
 
-    render(<DesktopTasksPage />)
+    const { rerender } = render(<DesktopTasksPage />)
 
     fireEvent.click(
       screen.getByRole("button", { name: "Voir toutes les tasks" }),
     )
+    expect(replaceMock).toHaveBeenCalledWith("/tasks?status=all", {
+      scroll: false,
+    })
+
+    setUrl("status=all")
+    rerender(<DesktopTasksPage />)
 
     expect(screen.getByText("Aucune task active")).toBeInTheDocument()
     expect(
@@ -394,18 +423,8 @@ describe("DesktopTasksPage", () => {
     ).not.toBeInTheDocument()
   })
 
-  it("defaults the status filter to À facturer and hides other statuses", () => {
-    mockTasks({
-      data: [
-        buildTask(),
-        buildTask({
-          id: "task-2",
-          linearIdentifier: "TRI-2",
-          title: "Task done",
-          status: "DONE",
-        }),
-      ],
-    })
+  it("defaults the status filter to À facturer and asks the server for pending tasks only", () => {
+    mockTasks({ data: [buildTask()] })
 
     render(<DesktopTasksPage />)
 
@@ -413,67 +432,153 @@ describe("DesktopTasksPage", () => {
       "aria-pressed",
       "true",
     )
-    expect(screen.getByText("Implementer le dashboard")).toBeInTheDocument()
-    expect(screen.queryByText("Task done")).not.toBeInTheDocument()
+    expect(lastTasksFilters()).toMatchObject({ status: ["PENDING_INVOICE"] })
   })
 
   it("reports the visible count of the active status filter in the sub-header", () => {
     mockTasks({
-      data: [
+      data: [],
+      counts: countsFromTasks([
         buildTask(),
-        buildTask({
-          id: "task-2",
-          linearIdentifier: "TRI-2",
-          title: "Task done",
-          status: "DONE",
-        }),
-        buildTask({
-          id: "task-3",
-          linearIdentifier: "TRI-3",
-          title: "Autre task done",
-          status: "DONE",
-        }),
-      ],
+        buildTask({ id: "task-2", status: "DONE" }),
+        buildTask({ id: "task-3", status: "DONE" }),
+      ]),
     })
 
-    render(<DesktopTasksPage />)
+    const { rerender } = render(<DesktopTasksPage />)
 
     expect(subHeaderText()).toContain("1 tasks visibles")
 
-    fireEvent.click(screen.getByRole("button", { name: /^Tout/ }))
+    setUrl("status=all")
+    rerender(<DesktopTasksPage />)
 
     expect(subHeaderText()).toContain("3 tasks visibles")
   })
 
-  it("applies the clientId search param on mount", () => {
-    mockTasks({ data: [buildTask()] })
-    searchParamsMock.mockImplementation((key) =>
-      key === "clientId" ? "client-other" : null,
-    )
+  it("restores the status chip from the URL and queries the matching statuses", () => {
+    mockTasks({ data: [buildTask({ status: "DONE" })] })
+    setUrl("status=done")
 
     render(<DesktopTasksPage />)
 
+    expect(screen.getByRole("button", { name: /^Done/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    expect(lastTasksFilters()).toMatchObject({ status: ["DONE"] })
+  })
+
+  it("writes the status chip to the URL instead of local state", () => {
+    mockTasks({ data: [buildTask()] })
+
+    render(<DesktopTasksPage />)
+    fireEvent.click(screen.getByRole("button", { name: /^Done/ }))
+
+    expect(replaceMock).toHaveBeenCalledWith("/tasks?status=done", {
+      scroll: false,
+    })
+  })
+
+  it("passes source, sort and order from the URL to the server queries", () => {
+    mockTasks({ data: [buildTask()] })
+    setUrl("source=LINEAR&sort=estimate&order=asc")
+
+    render(<DesktopTasksPage />)
+
+    expect(lastTasksFilters()).toMatchObject({
+      source: ["LINEAR"],
+      sort: "estimate",
+      order: "asc",
+    })
+    expect(useTaskCountsMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ source: ["LINEAR"] }),
+    )
     expect(
-      screen.queryByText("Implementer le dashboard"),
-    ).not.toBeInTheDocument()
+      screen.getByRole("button", { name: "Linear" }),
+    ).toHaveAttribute("aria-pressed", "true")
+    expect(
+      screen.getByRole("button", { name: /Estimation · croissante/ }),
+    ).toBeInTheDocument()
+  })
+
+  it("changes the source while keeping the other filters in the URL", () => {
+    mockTasks({ data: [buildTask()] })
+    setUrl("status=all&sort=estimate&clientIds=client-1")
+
+    render(<DesktopTasksPage />)
+    fireEvent.click(screen.getByRole("button", { name: "Régie" }))
+
+    expect(replaceMock).toHaveBeenCalledWith(
+      "/tasks?status=all&source=REGIE&sort=estimate&clientIds=client-1",
+      { scroll: false },
+    )
+  })
+
+  it("changes the sort through the styled menu while keeping the source", () => {
+    mockTasks({ data: [buildTask()] })
+    setUrl("source=MANUAL")
+
+    render(<DesktopTasksPage />)
+    fireEvent.click(screen.getByRole("button", { name: /^Trier/ }))
+    fireEvent.click(screen.getByRole("option", { name: "Date · anciennes d'abord" }))
+
+    expect(replaceMock).toHaveBeenCalledWith(
+      "/tasks?source=MANUAL&sort=createdAt&order=asc",
+      { scroll: false },
+    )
+  })
+
+  it("never renders a native select in the filter row", () => {
+    mockTasks({ data: [buildTask()] })
+
+    const { container } = render(<DesktopTasksPage />)
+
+    expect(container.querySelector("select")).toBeNull()
+  })
+
+  it("clears every URL filter and the search when resetting from the empty state", () => {
+    mockTasks({ data: [] })
+    setUrl("status=done&source=LINEAR&sort=estimate&clientIds=client-1")
+
+    render(<DesktopTasksPage />)
+    fireEvent.click(
+      screen.getByRole("button", { name: /initialiser les filtres/ }),
+    )
+
+    expect(replaceMock).toHaveBeenCalledWith("/tasks", { scroll: false })
+  })
+
+  it("treats a source filter as active: no-result state offers the reset", () => {
+    mockTasks({ data: [] })
+    setUrl("source=MANUAL")
+
+    render(<DesktopTasksPage />)
+
     expect(screen.getByText("Aucun résultat")).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: /initialiser les filtres/ }),
+    ).toBeInTheDocument()
+  })
+
+  it("sends the clientId search param to the server", () => {
+    mockTasks({ data: [buildTask()] })
+    setUrl("clientId=client-other")
+
+    render(<DesktopTasksPage />)
+
+    expect(lastTasksFilters()).toMatchObject({ clientIds: ["client-other"] })
   })
 
   it("follows a clientId search param that changes while the page stays mounted", () => {
     mockTasks({ data: [buildTask()] })
 
     const { rerender } = render(<DesktopTasksPage />)
-    expect(screen.getByText("Implementer le dashboard")).toBeInTheDocument()
+    expect(lastTasksFilters()).toMatchObject({ clientIds: [] })
 
-    searchParamsMock.mockImplementation((key) =>
-      key === "clientId" ? "client-other" : null,
-    )
+    setUrl("clientId=client-other")
     rerender(<DesktopTasksPage />)
 
-    expect(
-      screen.queryByText("Implementer le dashboard"),
-    ).not.toBeInTheDocument()
-    expect(screen.getByText("Aucun résultat")).toBeInTheDocument()
+    expect(lastTasksFilters()).toMatchObject({ clientIds: ["client-other"] })
   })
 
   it("should open the create task dialog when clicking Nouvelle tâche", () => {
@@ -491,9 +596,7 @@ describe("DesktopTasksPage", () => {
 
   it("should pass the filtered project as default when exactly one project is selected", () => {
     mockTasks({ data: [buildTask()] })
-    searchParamsMock.mockImplementation((key) =>
-      key === "projectIds" ? "project-1" : null,
-    )
+    setUrl("projectIds=project-1")
 
     render(<DesktopTasksPage />)
     fireEvent.click(screen.getByRole("button", { name: "Nouvelle tâche" }))
@@ -506,9 +609,7 @@ describe("DesktopTasksPage", () => {
 
   it("should pass no default project when several projects are selected", () => {
     mockTasks({ data: [buildTask()] })
-    searchParamsMock.mockImplementation((key) =>
-      key === "projectIds" ? "project-1,project-2" : null,
-    )
+    setUrl("projectIds=project-1,project-2")
 
     render(<DesktopTasksPage />)
     fireEvent.click(screen.getByRole("button", { name: "Nouvelle tâche" }))
@@ -550,10 +651,10 @@ describe("DesktopTasksPage billability", () => {
     useTaskCountsMock.mockReset()
     useClientsBillableMock.mockReset()
     useSettingsMock.mockReset()
-    searchParamsMock.mockReset()
+    replaceMock.mockReset()
     setBillabilityMock.mockReset()
     bulkBillabilityMock.mockReset()
-    searchParamsMock.mockReturnValue(null)
+    setUrl("")
     mockBillable(0, 0)
     mockLastSync(null)
   })
@@ -649,18 +750,17 @@ describe("DesktopTasksPage billability", () => {
       ],
     })
 
+    setUrl("status=all")
     const { container } = render(<DesktopTasksPage />)
-    fireEvent.click(screen.getByRole("button", { name: /^Tout/ }))
 
     expect(screen.getByText("TRI-2")).toBeInTheDocument()
     const groupValue = container.querySelector(".card .num.strong")
     expect(normalize(groupValue?.textContent)).toBe("1 000 €")
   })
 
-  it("filters to non-billable tasks via the Non facturable chip with its count", () => {
+  it("asks the server for non-billable working tasks via the Non facturable chip with its count", () => {
     mockTasks({
       data: [
-        buildTask({ title: "Task facturable" }),
         buildTask({
           id: "task-2",
           linearIdentifier: "TRI-2",
@@ -669,15 +769,20 @@ describe("DesktopTasksPage billability", () => {
           nonBillableReason: "NON_BILLED_WORK",
         }),
       ],
+      counts: {
+        ...countsFromTasks([buildTask()]),
+        non_billable: 1,
+      },
     })
+    setUrl("status=non_billable")
 
     render(<DesktopTasksPage />)
 
-    const chip = screen.getByRole("button", { name: "Non facturable 1" })
-    fireEvent.click(chip)
-
+    expect(
+      screen.getByRole("button", { name: "Non facturable 1" }),
+    ).toHaveAttribute("aria-pressed", "true")
     expect(screen.getByText("Task offerte")).toBeInTheDocument()
-    expect(screen.queryByText("Task facturable")).not.toBeInTheDocument()
+    expect(lastTasksFilters()).toMatchObject({ billable: false })
   })
 
   it("surfaces the count of billable pending tasks without estimate", () => {
