@@ -108,6 +108,44 @@ describe("useTasksFilters", () => {
     expect(params.get("status")).toBe("all")
   })
 
+  it("should read labelIds from the URL, deduped and sorted", () => {
+    searchState.value = "labelIds=l2,l1,l2"
+    const { result } = renderHook(() => useTasksFilters(PROJECTS))
+    expect(result.current.labelIds).toEqual(["l1", "l2"])
+  })
+
+  it("should write labelIds sorted and keep the other filters and unrelated params", () => {
+    searchState.value = "q=abc&status=done&clientIds=c1"
+    const { result } = renderHook(() => useTasksFilters(PROJECTS))
+    act(() => result.current.setLabelIds(["l2", "l1"]))
+    const params = lastUrl().searchParams
+    expect(params.get("labelIds")).toBe("l1,l2")
+    expect(params.get("status")).toBe("done")
+    expect(params.get("clientIds")).toBe("c1")
+    expect(params.get("q")).toBe("abc")
+  })
+
+  it("should drop the labelIds param when the selection is emptied", () => {
+    searchState.value = "labelIds=l1"
+    const { result } = renderHook(() => useTasksFilters(PROJECTS))
+    act(() => result.current.setLabelIds([]))
+    expect(replaceMock).toHaveBeenCalledWith("/tasks", { scroll: false })
+  })
+
+  it("should keep labelIds when another filter changes", () => {
+    searchState.value = "labelIds=l1,l2"
+    const { result } = renderHook(() => useTasksFilters(PROJECTS))
+    act(() => result.current.setStatus("all"))
+    expect(lastUrl().searchParams.get("labelIds")).toBe("l1,l2")
+  })
+
+  it("should clear labelIds on reset and keep unrelated params", () => {
+    searchState.value = "q=abc&labelIds=l1,l2"
+    const { result } = renderHook(() => useTasksFilters(PROJECTS))
+    act(() => result.current.resetFilters())
+    expect(replaceMock).toHaveBeenCalledWith("/tasks?q=abc", { scroll: false })
+  })
+
   it("should reset every filter but keep unrelated params", () => {
     searchState.value = "q=abc&status=done&source=MANUAL&sort=estimate&clientIds=c1"
     const { result } = renderHook(() => useTasksFilters(PROJECTS))
