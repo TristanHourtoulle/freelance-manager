@@ -8,26 +8,20 @@ import type { ProjectDTO } from "@/hooks/use-projects"
 import type { TaskCountsSummary } from "@/hooks/use-tasks"
 import type { TasksSelection } from "@/components/tasks/use-tasks-selection"
 import { SortMenu } from "@/components/ui/sort-menu"
-import type {
-  TaskSortId,
-  TaskSortOrder,
-  TaskSourceId,
-  TaskStatusChipId,
+import {
+  TASK_SOURCE_CHIP_OPTIONS,
+  sourceToChipValue,
+  type TaskSortId,
+  type TaskSortOrder,
+  type TaskSourceChipId,
+  type TaskSourceId,
+  type TaskStatusChipId,
 } from "@/components/tasks/tasks-filters"
 import {
   TASK_SORT_OPTIONS,
   fromSortOptionId,
   toSortOptionId,
 } from "@/components/tasks/tasks-sort-options"
-
-type SourceChipId = "all" | TaskSourceId
-
-const SOURCE_OPTIONS: readonly { id: SourceChipId; label: string }[] = [
-  { id: "all", label: "Tout" },
-  { id: "LINEAR", label: "Linear" },
-  { id: "REGIE", label: "Régie" },
-  { id: "MANUAL", label: "Manuelle" },
-]
 
 /**
  * Props of the Tasks page filter bar.
@@ -85,15 +79,7 @@ export function TasksFilterBar({
   projectIds,
   onSelectionChange,
 }: TasksFilterBarProps) {
-  // Several sources (hand-written or shared URL) match no single segment:
-  // "multiple" is not an option, so no segment is shown as pressed instead of
-  // misreporting "Tout" while the server filters on those sources.
-  const sourceValue: SourceChipId | "multiple" =
-    sources.length === 0
-      ? "all"
-      : sources.length === 1 && sources[0]
-        ? sources[0]
-        : "multiple"
+  const sourceValue = sourceToChipValue(sources)
 
   return (
     <div
@@ -140,8 +126,8 @@ export function TasksFilterBar({
           onChange={onStatusFilterChange}
           label="Filtrer par statut"
         />
-        <SegmentedControl<SourceChipId | "multiple">
-          options={SOURCE_OPTIONS}
+        <SegmentedControl<TaskSourceChipId | "multiple">
+          options={TASK_SOURCE_CHIP_OPTIONS}
           value={sourceValue}
           onChange={(id) => {
             if (id === "multiple") return

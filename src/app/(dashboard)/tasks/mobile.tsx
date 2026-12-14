@@ -27,8 +27,10 @@ import { TasksSelectionFilter } from "@/components/tasks/tasks-selection-filter"
 import { useTasksFilters } from "@/components/tasks/use-tasks-filters"
 import {
   DEFAULT_TASK_STATUS_CHIP,
+  TASK_SOURCE_CHIP_OPTIONS,
+  sourceToChipValue,
   statusChipToApi,
-  type TaskSourceId,
+  type TaskSourceChipId,
   type TaskStatusChipId,
 } from "@/components/tasks/tasks-filters"
 import {
@@ -42,15 +44,6 @@ import { useToast } from "@/components/providers/toast-provider"
 import { TaskIdLink } from "@/components/ui/task-id-link"
 import { TaskEffortInput } from "@/components/tasks/task-effort-input"
 import { InfiniteScrollSentinel } from "@/components/ui/infinite-scroll-sentinel"
-
-type SourceChipId = "all" | TaskSourceId
-
-const SOURCE_OPTIONS: readonly { id: SourceChipId; label: string }[] = [
-  { id: "all", label: "Tout" },
-  { id: "LINEAR", label: "Linear" },
-  { id: "REGIE", label: "Régie" },
-  { id: "MANUAL", label: "Manuelle" },
-]
 
 export function MobileTasksPage() {
   const router = useRouter()
@@ -94,14 +87,7 @@ export function MobileTasksPage() {
     [projects],
   )
 
-  // Several sources (hand-written or shared URL) match no single segment, so
-  // none is shown as pressed instead of misreporting "Tout".
-  const sourceValue: SourceChipId | "multiple" =
-    sources.length === 0
-      ? "all"
-      : sources.length === 1 && sources[0]
-        ? sources[0]
-        : "multiple"
+  const sourceValue = sourceToChipValue(sources)
   const sync = useSyncLinear()
   const syncProgress = useLinearSyncProgress()
   const isSyncing = sync.isPending || syncProgress.isRunning
@@ -265,8 +251,8 @@ export function MobileTasksPage() {
             label="Filtrer par statut"
           />
 
-          <SegmentedControl<SourceChipId | "multiple">
-            options={SOURCE_OPTIONS}
+          <SegmentedControl<TaskSourceChipId | "multiple">
+            options={TASK_SOURCE_CHIP_OPTIONS}
             value={sourceValue}
             onChange={(id) => {
               if (id === "multiple") return

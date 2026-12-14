@@ -2,10 +2,36 @@ import { describe, expect, it } from "vitest"
 import {
   DEFAULT_TASK_STATUS_CHIP,
   parseTasksFilters,
+  TASK_SOURCE_CHIP_OPTIONS,
   serializeTasksFilters,
+  sourceToChipValue,
   statusChipToApi,
   type TasksUrlFilters,
 } from "./tasks-filters"
+
+describe("sourceToChipValue", () => {
+  it("should return all when no source is selected", () => {
+    expect(sourceToChipValue([])).toBe("all")
+  })
+
+  it.each(["LINEAR", "REGIE", "MANUAL"] as const)(
+    "should return %s when it is the only selected source",
+    (source) => {
+      expect(sourceToChipValue([source])).toBe(source)
+    },
+  )
+
+  it("should return multiple when several sources are selected", () => {
+    expect(sourceToChipValue(["LINEAR", "REGIE"])).toBe("multiple")
+  })
+
+  it("should only ever return an existing segment id or multiple", () => {
+    const ids: string[] = TASK_SOURCE_CHIP_OPTIONS.map((o) => o.id)
+    for (const sources of [[], ["LINEAR"], ["REGIE"], ["MANUAL"]] as const) {
+      expect(ids).toContain(sourceToChipValue(sources))
+    }
+  })
+})
 
 function parse(qs: string): TasksUrlFilters {
   return parseTasksFilters(new URLSearchParams(qs))
