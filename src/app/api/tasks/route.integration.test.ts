@@ -16,6 +16,7 @@ import {
 } from "@/test/integration/db"
 import {
   makeClient,
+  makeInvoice,
   makeProject,
   makeTask,
   makeUser,
@@ -196,6 +197,262 @@ describe("GET /api/tasks (integration)", () => {
     expect(body.in_progress).toBe(1)
     expect(body.non_billable).toBe(1)
     expect(body.unestimatedCount).toBe(1)
+  })
+})
+
+describe("GET /api/tasks filters and sort (integration)", () => {
+  async function setup() {
+    const client = await makeClient(ctx.prisma, { userId: currentUser.id })
+    const project = await makeProject(ctx.prisma, {
+      userId: currentUser.id,
+      clientId: client.id,
+    })
+    const base = {
+      userId: currentUser.id,
+      clientId: client.id,
+      projectId: project.id,
+    }
+    return { client, project, base }
+  }
+
+  async function list(qs: string) {
+    const { GET } = await import("./route")
+    const res = await GET(getRequest(qs))
+    const body = (await res.json()) as TaskListResponse
+    return { res, body }
+  }
+
+  it("should filter by source", async () => {
+    const { base } = await setup()
+    const linear = await makeTask(ctx.prisma, { ...base, source: "LINEAR" })
+    const regie = await makeTask(ctx.prisma, { ...base, source: "REGIE" })
+    const manual = await makeTask(ctx.prisma, { ...base, source: "MANUAL" })
+
+    const one = await list("?source=REGIE")
+    const two = await list("?source=LINEAR,MANUAL")
+
+    expect(one.body.data.map((t) => t.id)).toEqual([regie.id])
+    expect(two.body.data.map((t) => t.id).sort()).toEqual(
+      [linear.id, manual.id].sort(),
+    )
+  })
+
+  it("should not narrow when source is empty", async () => {
+    const { base } = await setup()
+    await makeTask(ctx.prisma, { ...base, source: "REGIE" })
+    await makeTask(ctx.prisma, { ...base, source: "LINEAR" })
+
+    const { body } = await list("?source=")
+
+    expect(body.data).toHaveLength(2)
+  })
+
+  it("should filter by a status list and hide CANCELED by default", async () => {
+    const { base } = await setup()
+    const done = await makeTask(ctx.prisma, { ...base, status: "DONE" })
+    const backlog = await makeTask(ctx.prisma, { ...base, status: "BACKLOG" })
+    const canceled = await makeTask(ctx.prisma, {
+      ...base,
+      status: "CANCELED",
+    })
+
+    const list1 = await list("?status=DONE,BACKLOG")
+    const list2 = await list("?status=CANCELED")
+    const list3 = await list("")
+
+    expect(list1.body.data.map((t) => t.id).sort()).toEqual(
+      [done.id, backlog.id].sort(),
+    )
+    expect(list2.body.data.map((t) => t.id)).toEqual([canceled.id])
+    expect(list3.body.data.map((t) => t.id)).not.toContain(canceled.id)
+  })
+
+  it("should filter by invoiced", async () => {
+    const { base, client } = await setup()
+    const invoice = await makeInvoice(ctx.prisma, {
+      userId: currentUser.id,
+      clientId: client.id,
+    })
+    const invoiced = await makeTask(ctx.prisma, {
+      ...base,
+      invoiceId: invoice.id,
+      status: "DONE",
+    })
+    const open = await makeTask(ctx.prisma, { ...base, status: "DONE" })
+
+    const yes = await list("?invoiced=true")
+    const no = await list("?invoiced=false")
+
+    expect(yes.body.data.map((t) => t.id)).toEqual([invoiced.id])
+    expect(no.body.data.map((t) => t.id)).toEqual([open.id])
+  })
+
+  it("should combine client, source and status as AND", async () => {
+    const { base, client } = await setup()
+    const otherClient = await makeClient(ctx.prisma, {
+      userId: currentUser.id,
+    })
+    const otherProject = await makeProject(ctx.prisma, {
+      userId: currentUser.id,
+      clientId: otherClient.id,
+    })
+    const match = await makeTask(ctx.prisma, {
+      ...base,
+      source: "MANUAL",
+      status: "IN_PROGRESS",
+    })
+    await makeTask(ctx.prisma, { ...base, source: "REGIE", status: "IN_PROGRESS" })
+    await makeTask(ctx.prisma, { ...base, source: "MANUAL", status: "DONE" })
+    await makeTask(ctx.prisma, {
+      userId: currentUser.id,
+      clientId: otherClient.id,
+      projectId: otherProject.id,
+      source: "MANUAL",
+      status: "IN_PROGRESS",
+    })
+
+    const { body } = await list(
+      `?clientIds=${client.id}&source=MANUAL&status=IN_PROGRESS`,
+    )
+
+    expect(body.data.map((t) => t.id)).toEqual([match.id])
+  })
+
+  it("should sort by estimate with null estimates last in both directions", async () => {
+    const { base } = await setup()
+    const small = await makeTask(ctx.prisma, { ...base, estimate: 0.5 })
+    const none = await makeTask(ctx.prisma, { ...base, estimate: null })
+    const big = await makeTask(ctx.prisma, { ...base, estimate: 3 })
+
+    const asc = await list("?sort=estimate&order=asc")
+    const desc = await list("?sort=estimate")
+
+    expect(asc.body.data.map((t) => t.id)).toEqual([small.id, big.id, none.id])
+    expect(desc.body.data.map((t) => t.id)).toEqual([big.id, small.id, none.id])
+  })
+
+  it("should sort by createdAt in both directions", async () => {
+    const { base } = await setup()
+    const oldest = await makeTask(ctx.prisma, {
+      ...base,
+      createdAt: new Date("2026-01-01T00:00:00Z"),
+    })
+    const middle = await makeTask(ctx.prisma, {
+      ...base,
+      createdAt: new Date("2026-02-01T00:00:00Z"),
+    })
+    const newest = await makeTask(ctx.prisma, {
+      ...base,
+      createdAt: new Date("2026-03-01T00:00:00Z"),
+    })
+
+    const asc = await list("?sort=createdAt&order=asc")
+    const desc = await list("?sort=createdAt&order=desc")
+
+    expect(asc.body.data.map((t) => t.id)).toEqual([
+      oldest.id,
+      middle.id,
+      newest.id,
+    ])
+    expect(desc.body.data.map((t) => t.id)).toEqual([
+      newest.id,
+      middle.id,
+      oldest.id,
+    ])
+  })
+
+  it.each([
+    ["?sort=estimate&order=asc"],
+    ["?sort=estimate&order=desc"],
+    ["?sort=createdAt&order=asc"],
+    ["?sort=createdAt&order=desc"],
+  ])(
+    "should paginate %s without duplicating or losing any row",
+    async (qs) => {
+      const { base } = await setup()
+      const sameDate = new Date("2026-05-01T00:00:00Z")
+      const created = []
+      for (let i = 0; i < 7; i++) {
+        created.push(
+          await makeTask(ctx.prisma, {
+            ...base,
+            // ties on both sort keys, plus null estimates, stress the tiebreaker
+            estimate: i % 3 === 0 ? null : (i % 2) + 1,
+            createdAt: i < 4 ? sameDate : new Date(2026, 5, i + 1),
+          }),
+        )
+      }
+
+      const seen: string[] = []
+      let cursor: string | null = null
+      for (let page = 0; page < 10; page++) {
+        const { body }: { body: TaskListResponse } = await list(
+          `${qs}&limit=2${cursor ? `&cursor=${cursor}` : ""}`,
+        )
+        seen.push(...body.data.map((t) => t.id))
+        if (!body.hasMore) break
+        cursor = body.nextCursor
+      }
+
+      expect(seen).toHaveLength(7)
+      expect(new Set(seen).size).toBe(7)
+      expect([...seen].sort()).toEqual(created.map((t) => t.id).sort())
+    },
+  )
+
+  it.each([
+    "?source=GITHUB",
+    "?status=NOPE",
+    "?status=DONE,NOPE",
+    "?invoiced=maybe",
+    "?sort=title",
+    "?sort=estimate&order=up",
+  ])("should answer 400 for %s", async (qs) => {
+    const { res } = await list(qs)
+
+    expect(res.status).toBe(400)
+  })
+
+  it("should never return another user's tasks under any filter", async () => {
+    const owner = await makeUser(ctx.prisma)
+    const ownerClient = await makeClient(ctx.prisma, { userId: owner.id })
+    const ownerProject = await makeProject(ctx.prisma, {
+      userId: owner.id,
+      clientId: ownerClient.id,
+    })
+    await makeTask(ctx.prisma, {
+      userId: owner.id,
+      clientId: ownerClient.id,
+      projectId: ownerProject.id,
+      source: "MANUAL",
+    })
+
+    const { body } = await list("?source=MANUAL&sort=estimate")
+
+    expect(body.data).toHaveLength(0)
+  })
+
+  it("should narrow the counts by source and leave LINEAR rows untouched", async () => {
+    const { base } = await setup()
+    await makeTask(ctx.prisma, { ...base, source: "LINEAR", status: "DONE" })
+    await makeTask(ctx.prisma, { ...base, source: "REGIE", status: "DONE" })
+    await makeTask(ctx.prisma, {
+      ...base,
+      source: "MANUAL",
+      status: "PENDING_INVOICE",
+    })
+
+    const { GET } = await import("./route")
+    const res = await GET(getRequest("?summary=status&source=REGIE,MANUAL"))
+    const counts = (await res.json()) as {
+      all: number
+      done: number
+      pending: number
+    }
+
+    expect(res.status).toBe(200)
+    expect(counts).toMatchObject({ all: 2, done: 1, pending: 1 })
+    expect(await ctx.prisma.task.count({ where: { source: "LINEAR" } })).toBe(1)
   })
 })
 

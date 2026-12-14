@@ -152,6 +152,109 @@ describe("GET /api/tasks", () => {
     expect(prismaMock.task.findMany).not.toHaveBeenCalled()
   })
 
+  it("should keep the default visible statuses when no status is given", async () => {
+    const { GET } = await import("./route")
+    await GET(get())
+
+    expect(findManyWhere().status).toEqual({
+      in: ["PENDING_INVOICE", "DONE", "IN_PROGRESS", "BACKLOG"],
+    })
+  })
+
+  it("should filter on a single status", async () => {
+    const { GET } = await import("./route")
+    await GET(get("?status=DONE"))
+
+    expect(findManyWhere().status).toEqual({ in: ["DONE"] })
+  })
+
+  it("should filter on a status list", async () => {
+    const { GET } = await import("./route")
+    await GET(get("?status=DONE,CANCELED"))
+
+    expect(findManyWhere().status).toEqual({ in: ["DONE", "CANCELED"] })
+  })
+
+  it("should return 400 instead of 500 when a status is invalid", async () => {
+    const { GET } = await import("./route")
+    const res = await GET(get("?status=DONE,NOPE"))
+
+    expect(res.status).toBe(400)
+    expect(prismaMock.task.findMany).not.toHaveBeenCalled()
+  })
+
+  it("should filter on a source list", async () => {
+    const { GET } = await import("./route")
+    await GET(get("?source=REGIE,MANUAL,REGIE"))
+
+    expect(findManyWhere().source).toEqual({ in: ["REGIE", "MANUAL"] })
+  })
+
+  it("should treat an empty source param as no narrowing", async () => {
+    const { GET } = await import("./route")
+    await GET(get("?source="))
+
+    expect(findManyWhere()).not.toHaveProperty("source")
+  })
+
+  it("should return 400 when a source is unknown", async () => {
+    const { GET } = await import("./route")
+    const res = await GET(get("?source=GITHUB"))
+
+    expect(res.status).toBe(400)
+    expect(prismaMock.task.findMany).not.toHaveBeenCalled()
+  })
+
+  it("should filter on invoiced=true and invoiced=false", async () => {
+    const { GET } = await import("./route")
+    await GET(get("?invoiced=true"))
+    await GET(get("?invoiced=false"))
+
+    expect(prismaMock.task.findMany.mock.calls[0]![0].where.invoiceId).toEqual({
+      not: null,
+    })
+    expect(prismaMock.task.findMany.mock.calls[1]![0].where.invoiceId).toBe(null)
+  })
+
+  it("should return 400 when invoiced is malformed", async () => {
+    const { GET } = await import("./route")
+    const res = await GET(get("?invoiced=maybe"))
+
+    expect(res.status).toBe(400)
+  })
+
+  it("should keep the legacy order when no sort is given", async () => {
+    const { GET } = await import("./route")
+    await GET(get("?order=asc"))
+
+    expect(prismaMock.task.findMany.mock.calls[0]![0].orderBy).toEqual([
+      { projectId: "asc" },
+      { linearIdentifier: "asc" },
+      { id: "asc" },
+    ])
+  })
+
+  it("should sort by estimate with nulls last and an id tiebreaker", async () => {
+    const { GET } = await import("./route")
+    await GET(get("?sort=estimate&order=asc"))
+
+    expect(prismaMock.task.findMany.mock.calls[0]![0].orderBy).toEqual([
+      { estimate: { sort: "asc", nulls: "last" } },
+      { id: "asc" },
+    ])
+  })
+
+  it.each(["?sort=title", "?sort=createdAt&order=up"])(
+    "should return 400 for %s",
+    async (query) => {
+      const { GET } = await import("./route")
+      const res = await GET(get(query))
+
+      expect(res.status).toBe(400)
+      expect(prismaMock.task.findMany).not.toHaveBeenCalled()
+    },
+  )
+
   it("returns 401 when unauthenticated", async () => {
     getAuthUser.mockResolvedValue(null)
     const { GET } = await import("./route")
@@ -216,7 +319,33 @@ describe("GET /api/tasks?summary=status", () => {
       ["c1", "c2"],
       ["p1"],
       ["p1"],
+      null,
+      null,
     ])
+  })
+
+  it("should bind the source filter as a parameter when source is given", async () => {
+    const { GET } = await import("./route")
+    await GET(get("?summary=status&source=REGIE,MANUAL"))
+
+    const values = prismaMock.$queryRaw.mock.calls[0]!.slice(1)
+    expect(values).toEqual([
+      "user-1",
+      null,
+      null,
+      null,
+      null,
+      ["REGIE", "MANUAL"],
+      ["REGIE", "MANUAL"],
+    ])
+  })
+
+  it("should return 400 without touching the database when the counts source is unknown", async () => {
+    const { GET } = await import("./route")
+    const res = await GET(get("?summary=status&source=GITHUB"))
+
+    expect(res.status).toBe(400)
+    expect(prismaMock.$queryRaw).not.toHaveBeenCalled()
   })
 
   it("treats an empty clientIds param as no narrowing", async () => {
@@ -224,7 +353,7 @@ describe("GET /api/tasks?summary=status", () => {
     await GET(get("?summary=status&clientIds="))
 
     const values = prismaMock.$queryRaw.mock.calls[0]!.slice(1)
-    expect(values).toEqual(["user-1", null, null, null, null])
+    expect(values).toEqual(["user-1", null, null, null, null, null, null])
   })
 
   it("rejects an oversized clientIds list without touching the database", async () => {

@@ -28,8 +28,8 @@ import {
  * impossible empty `IN ()`.
  *
  * @param userId - Owner of the tasks; every count is scoped to this user.
- * @param filters - Optional client / project multi-select narrowing from the
- *   page filters.
+ * @param filters - Optional client / project / source multi-select narrowing
+ *   from the page filters (`source` is cast to text to match the enum column).
  * @returns The normalized chip counts, including `unestimatedCount`.
  */
 export async function getTaskCountsSummary(
@@ -42,6 +42,8 @@ export async function getTaskCountsSummary(
     filters.projectIds && filters.projectIds.length > 0
       ? filters.projectIds
       : null
+  const sources =
+    filters.sources && filters.sources.length > 0 ? filters.sources : null
   const rows = await prisma.$queryRaw<TaskCountsAggregateRow[]>`
     SELECT
       COUNT(*) FILTER (WHERE t."status" IN ('PENDING_INVOICE', 'DONE', 'IN_PROGRESS'))::int AS "all",
@@ -59,6 +61,7 @@ export async function getTaskCountsSummary(
       AND t."status" IN ('PENDING_INVOICE', 'DONE', 'IN_PROGRESS', 'BACKLOG')
       AND (${clientIds}::text[] IS NULL OR t."clientId" = ANY(${clientIds}::text[]))
       AND (${projectIds}::text[] IS NULL OR t."projectId" = ANY(${projectIds}::text[]))
+      AND (${sources}::text[] IS NULL OR t."source"::text = ANY(${sources}::text[]))
   `
   return buildTaskCountsSummary(rows[0])
 }

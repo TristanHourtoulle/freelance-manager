@@ -478,6 +478,9 @@ export interface MakeTaskOptions {
   completedAt?: Date | null
   invoiceId?: string | null
   taskGroupId?: string | null
+  /** Defaults to LINEAR; non-LINEAR rows get a null linearIssueId and a unique externalRef. */
+  source?: "LINEAR" | "REGIE" | "MANUAL"
+  createdAt?: Date
 }
 
 export interface CreatedTask {
@@ -502,12 +505,21 @@ export async function makeTask(
   options: MakeTaskOptions,
 ): Promise<CreatedTask> {
   const suffix = randomUUID().slice(0, 8)
+  const source = options.source ?? "LINEAR"
   const task = await prisma.task.create({
     data: {
       userId: options.userId,
       clientId: options.clientId,
       projectId: options.projectId,
-      linearIssueId: options.linearIssueId ?? `linear-issue-${suffix}`,
+      source,
+      ...(source === "LINEAR"
+        ? {}
+        : { externalRef: `${source.toLowerCase()}:${suffix}` }),
+      ...(options.createdAt ? { createdAt: options.createdAt } : {}),
+      linearIssueId:
+        source === "LINEAR"
+          ? (options.linearIssueId ?? `linear-issue-${suffix}`)
+          : (options.linearIssueId ?? null),
       linearIdentifier:
         options.linearIdentifier ?? `TSK-${suffix.slice(0, 4).toUpperCase()}`,
       title: options.title ?? `Test task ${suffix}`,
