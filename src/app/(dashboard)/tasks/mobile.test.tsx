@@ -1,27 +1,33 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi, beforeEach } from "vitest"
 import { MobileTasksPage } from "./mobile"
-import type { TaskDTO } from "@/hooks/use-tasks"
+import type { TaskDTO, TaskFilters } from "@/hooks/use-tasks"
 
 const {
   useTasksMock,
   useTaskCountsMock,
   updateEffortMock,
   bulkBillabilityMock,
+  urlState,
+  replaceMock,
 } = vi.hoisted(() => ({
   useTasksMock: vi.fn(),
   useTaskCountsMock: vi.fn(),
   updateEffortMock: vi.fn(),
   bulkBillabilityMock: vi.fn(),
+  urlState: { query: "" },
+  replaceMock: vi.fn(),
 }))
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: replaceMock }),
+  usePathname: () => "/tasks",
+  useSearchParams: () => new URLSearchParams(urlState.query),
 }))
 
 vi.mock("@/hooks/use-tasks", () => ({
-  useTasks: () => useTasksMock(),
-  useTaskCounts: () => useTaskCountsMock(),
+  useTasks: (filters: unknown) => useTasksMock(filters),
+  useTaskCounts: (filters: unknown) => useTaskCountsMock(filters),
   useSyncLinear: () => ({ mutate: vi.fn(), isPending: false }),
   useUpdateTaskEffort: () => ({ mutate: updateEffortMock, isPending: false }),
   useBulkSetTaskBillability: () => ({
@@ -60,7 +66,24 @@ vi.mock("@/hooks/use-clients", () => ({
 }))
 
 vi.mock("@/hooks/use-projects", () => ({
-  useAllProjects: () => ({ data: [], isComplete: true }),
+  useAllProjects: () => ({
+    data: [
+      {
+        id: "project-1",
+        clientId: "client-1",
+        name: "Refonte",
+        key: "REF",
+        client: {
+          id: "client-1",
+          firstName: "Henri",
+          lastName: "Mistral",
+          company: "Mistral SAS",
+          color: null,
+        },
+      },
+    ],
+    isComplete: true,
+  }),
 }))
 
 vi.mock("@/components/providers/toast-provider", () => ({
@@ -124,13 +147,40 @@ function countsFromTasks(tasks: TaskDTO[]) {
   }
 }
 
+/**
+ * Stand-in for the server side of `GET /api/tasks`: applies the status,
+ * billable and invoiced params the page sends, so a test exercises the
+ * contract "the page asks, the server narrows".
+ */
+function applyServerFilters(data: TaskDTO[], filters: TaskFilters = {}) {
+  const statuses =
+    typeof filters.status === "string"
+      ? filters.status.split(",")
+      : filters.status
+  return data.filter((t) => {
+    if (statuses && !statuses.includes(t.status)) return false
+    if (filters.billable !== undefined && t.billable !== filters.billable)
+      return false
+    if (filters.invoiced === true && t.invoiceId == null) return false
+    return true
+  })
+}
+
 function mockTasks(data: TaskDTO[]) {
-  useTasksMock.mockReturnValue({ data })
+  useTasksMock.mockImplementation((filters?: TaskFilters) => ({
+    data: applyServerFilters(data, filters),
+    isPlaceholderData: false,
+  }))
   useTaskCountsMock.mockReturnValue({
     data: countsFromTasks(data),
     isPending: false,
   })
 }
+
+beforeEach(() => {
+  urlState.query = ""
+  replaceMock.mockReset()
+})
 
 function effortInput() {
   return screen.getByLabelText("Temps réel passé, en jours")
@@ -293,11 +343,13 @@ describe("MobileTasksPage billability", () => {
         nonBillableReason: "NON_BILLED_WORK",
       }),
     ])
+    urlState.query = "status=non_billable"
 
     render(<MobileTasksPage />)
 
-    fireEvent.click(screen.getByRole("button", { name: "Non facturable 1" }))
-
+    expect(
+      screen.getByRole("button", { name: "Non facturable 1" }),
+    ).toHaveAttribute("aria-pressed", "true")
     expect(screen.getByText("Task offerte")).toBeInTheDocument()
     expect(screen.queryByText("Task facturable")).not.toBeInTheDocument()
   })
@@ -381,33 +433,276 @@ describe("MobileTasksPage default scope", () => {
     render(<MobileTasksPage />)
 
     expect(screen.getByText("Aucune task à facturer")).toBeInTheDocument()
-    expect(screen.queryByText("Aucune task")).not.toBeInTheDocument()
     expect(screen.queryByText("Aucun résultat")).not.toBeInTheDocument()
 
     fireEvent.click(
       screen.getByRole("button", { name: "Voir toutes les tasks" }),
     )
 
+    expect(replaceMock).toHaveBeenCalledWith("/tasks?status=all", {
+      scroll: false,
+    })
+  })
+
+  it("explains an empty all-statuses scope", () => {
+    mockTasks([buildTask({ status: "BACKLOG" })])
+    urlState.query = "status=all"
+
+    render(<MobileTasksPage />)
+
     expect(screen.getByText("Aucune task active")).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        "Toutes tes tasks sont en backlog ou annulées, elles ne sont pas affichées ici",
-      ),
-    ).toBeInTheDocument()
   })
 
   it("offers a one-tap reset back to the default filter from an empty scope", () => {
     mockTasks([buildTask()])
+    urlState.query = "status=done"
 
     render(<MobileTasksPage />)
 
-    fireEvent.click(screen.getByRole("button", { name: "Done" }))
     expect(screen.getByText("Aucun résultat")).toBeInTheDocument()
-
     fireEvent.click(
       screen.getByRole("button", { name: "Réinitialiser le filtre" }),
     )
-    expect(screen.getByText("Implementer le dashboard")).toBeInTheDocument()
+
+    expect(replaceMock).toHaveBeenCalledWith("/tasks", { scroll: false })
+  })
+})
+
+describe("MobileTasksPage URL filters", () => {
+  beforeEach(() => {
+    useTasksMock.mockReset()
+    useTaskCountsMock.mockReset()
+    mockTasks([buildTask()])
+  })
+
+  function lastTasksFilters() {
+    return useTasksMock.mock.calls.at(-1)?.[0] as TaskFilters
+  }
+
+  it("should query the default status without sort when the URL is empty", () => {
+    render(<MobileTasksPage />)
+
+    expect(lastTasksFilters()).toEqual({
+      clientIds: [],
+      projectIds: [],
+      source: [],
+      status: ["PENDING_INVOICE"],
+    })
+    expect(useTaskCountsMock).toHaveBeenLastCalledWith({
+      clientIds: [],
+      projectIds: [],
+      source: [],
+    })
+  })
+
+  it("should send URL-initialised filters to the API and reflect them in the controls", () => {
+    urlState.query =
+      "status=done&source=LINEAR&sort=estimate&order=asc&clientIds=client-1&projectIds=project-1"
+
+    render(<MobileTasksPage />)
+
+    expect(lastTasksFilters()).toEqual({
+      clientIds: ["client-1"],
+      projectIds: ["project-1"],
+      source: ["LINEAR"],
+      sort: "estimate",
+      order: "asc",
+      status: ["DONE"],
+    })
+    expect(useTaskCountsMock).toHaveBeenLastCalledWith({
+      clientIds: ["client-1"],
+      projectIds: ["project-1"],
+      source: ["LINEAR"],
+    })
+    expect(screen.getByRole("button", { name: "Done" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    expect(screen.getByRole("button", { name: "Linear" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    expect(
+      screen.getByRole("button", {
+        name: "Trier : Estimation · croissante",
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Filtres 2" })).toBeInTheDocument()
+  })
+
+  it("should send the mobile-only invoiced chip as the invoiced param", () => {
+    urlState.query = "status=invoiced"
+
+    render(<MobileTasksPage />)
+
+    expect(lastTasksFilters()).toMatchObject({ invoiced: true })
+    expect(lastTasksFilters().status).toBeUndefined()
+  })
+
+  it("should write the status chip to the URL", () => {
+    render(<MobileTasksPage />)
+
+    fireEvent.click(screen.getByRole("button", { name: "Done" }))
+
+    expect(replaceMock).toHaveBeenCalledWith("/tasks?status=done", {
+      scroll: false,
+    })
+  })
+
+  it("should write the source to the URL and clear it with Tout", () => {
+    const { unmount } = render(<MobileTasksPage />)
+    fireEvent.click(screen.getByRole("button", { name: "Régie" }))
+    expect(replaceMock).toHaveBeenLastCalledWith("/tasks?source=REGIE", {
+      scroll: false,
+    })
+    unmount()
+
+    urlState.query = "source=REGIE"
+    render(<MobileTasksPage />)
+    fireEvent.click(screen.getByRole("button", { name: "Tout" }))
+    expect(replaceMock).toHaveBeenLastCalledWith("/tasks", { scroll: false })
+  })
+
+  it("should show no source segment pressed when several sources are in the URL", () => {
+    urlState.query = "source=LINEAR,REGIE"
+
+    render(<MobileTasksPage />)
+
+    for (const name of ["Tout", "Linear", "Régie", "Manuelle"]) {
+      expect(screen.getByRole("button", { name })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      )
+    }
+    expect(lastTasksFilters().source).toEqual(["LINEAR", "REGIE"])
+  })
+
+  it("should write the sort to the URL from the styled sort menu", () => {
+    render(<MobileTasksPage />)
+
+    fireEvent.click(screen.getByRole("button", { name: "Trier : Défaut" }))
+    fireEvent.click(
+      within(screen.getByRole("listbox", { name: "Trier" })).getByText(
+        "Estimation · décroissante",
+      ),
+    )
+
+    expect(replaceMock).toHaveBeenCalledWith("/tasks?sort=estimate", {
+      scroll: false,
+    })
+  })
+
+  it("should write an ascending sort and drop it back to the default", () => {
+    urlState.query = "sort=createdAt&order=asc"
+    render(<MobileTasksPage />)
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Trier : Date · anciennes d'abord" }),
+    )
+    fireEvent.click(
+      within(screen.getByRole("listbox", { name: "Trier" })).getByText(
+        "Défaut",
+      ),
+    )
+
+    expect(replaceMock).toHaveBeenCalledWith("/tasks", { scroll: false })
+  })
+
+  it("should write a client selection to the URL from the styled combobox", () => {
+    render(<MobileTasksPage />)
+
+    fireEvent.click(screen.getByRole("button", { name: "Filtres 0" }))
+    fireEvent.click(
+      within(screen.getByRole("listbox", { name: "Filtres" })).getByText(
+        "Mistral SAS",
+      ),
+    )
+
+    expect(replaceMock).toHaveBeenCalledWith("/tasks?clientIds=client-1", {
+      scroll: false,
+    })
+  })
+
+  it("should combine a new filter with the ones already in the URL", () => {
+    urlState.query = "status=done&sort=estimate"
+    render(<MobileTasksPage />)
+
+    fireEvent.click(screen.getByRole("button", { name: "Linear" }))
+
+    expect(replaceMock).toHaveBeenCalledWith(
+      "/tasks?status=done&source=LINEAR&sort=estimate",
+      { scroll: false },
+    )
+  })
+
+  it("should keep the server order when a sort is chosen", () => {
+    const first = buildTask({
+      id: "a",
+      title: "Server first",
+      completedAt: "2026-01-01T00:00:00.000Z",
+    })
+    const second = buildTask({
+      id: "b",
+      title: "Server second",
+      completedAt: "2026-06-01T00:00:00.000Z",
+    })
+    mockTasks([first, second])
+    urlState.query = "sort=estimate"
+
+    const { container } = render(<MobileTasksPage />)
+
+    const titles = [...container.querySelectorAll(".task-title")].map(
+      (el) => el.textContent,
+    )
+    expect(titles).toEqual(["Server first", "Server second"])
+  })
+
+  it("should order by most recent completion when no sort is chosen", () => {
+    mockTasks([
+      buildTask({
+        id: "a",
+        title: "Older",
+        completedAt: "2026-01-01T00:00:00.000Z",
+      }),
+      buildTask({
+        id: "b",
+        title: "Newer",
+        completedAt: "2026-06-01T00:00:00.000Z",
+      }),
+    ])
+
+    const { container } = render(<MobileTasksPage />)
+
+    const titles = [...container.querySelectorAll(".task-title")].map(
+      (el) => el.textContent,
+    )
+    expect(titles).toEqual(["Newer", "Older"])
+  })
+
+  it("should offer a reset of every filter when narrowing filters empty the list", () => {
+    useTasksMock.mockReturnValue({ data: [], isPlaceholderData: false })
+    urlState.query = "source=MANUAL&clientIds=client-1&sort=estimate"
+
+    render(<MobileTasksPage />)
+
+    expect(screen.getByText("Aucun résultat")).toBeInTheDocument()
+    expect(
+      screen.getByText("Aucune task ne correspond aux filtres actuels"),
+    ).toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole("button", { name: "Réinitialiser les filtres" }),
+    )
+
+    expect(replaceMock).toHaveBeenCalledWith("/tasks", { scroll: false })
+  })
+
+  it("should not flash an empty state while placeholder data is shown", () => {
+    useTasksMock.mockReturnValue({ data: [], isPlaceholderData: true })
+    urlState.query = "source=MANUAL"
+
+    render(<MobileTasksPage />)
+
+    expect(screen.queryByText("Aucun résultat")).not.toBeInTheDocument()
   })
 })
 

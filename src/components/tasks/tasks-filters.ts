@@ -81,6 +81,37 @@ function isSortOrder(value: string | null): value is TaskSortOrder {
   return value === "asc" || value === "desc"
 }
 
+/** Value of the source segmented control: one source, none, or several. */
+export type TaskSourceChipId = "all" | TaskSourceId
+
+/** Segments of the source filter, in display order (French UI copy). */
+export const TASK_SOURCE_CHIP_OPTIONS: readonly {
+  id: TaskSourceChipId
+  label: string
+}[] = [
+  { id: "all", label: "Tout" },
+  { id: "LINEAR", label: "Linear" },
+  { id: "REGIE", label: "Régie" },
+  { id: "MANUAL", label: "Manuelle" },
+]
+
+/**
+ * Maps the selected sources to the segment that should appear pressed.
+ * Several sources (hand-written or shared URL) match no single segment, so
+ * "multiple" is returned and no segment is shown pressed, instead of
+ * misreporting "Tout" while the server filters on those sources.
+ *
+ * @param sources - The selected sources (possibly empty).
+ * @returns "all" when empty, the source when exactly one, else "multiple".
+ */
+export function sourceToChipValue(
+  sources: readonly TaskSourceId[],
+): TaskSourceChipId | "multiple" {
+  const [first] = sources
+  if (first === undefined) return "all"
+  return sources.length === 1 ? first : "multiple"
+}
+
 /**
  * Dedupes a source list and puts it in canonical order, so equivalent
  * selections always serialize (and cache) identically.
