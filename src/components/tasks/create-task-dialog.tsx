@@ -1,8 +1,9 @@
 "use client"
 
 import { useId, useMemo, useState } from "react"
-import { useForm, useWatch } from "react-hook-form"
+import { Controller, useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
+import { LabelPicker } from "@/components/labels/label-picker"
 import { Modal } from "@/components/ui/modal"
 import { SelectField } from "@/components/ui/select-field"
 import { MobileSheet } from "@/components/mobile/mobile-sheet"
@@ -80,6 +81,7 @@ function CreateTaskDialogContent({
       description: "",
       status: "BACKLOG",
       estimate: "",
+      labelIds: [],
     },
   })
 
@@ -215,6 +217,21 @@ function CreateTaskDialogContent({
           />
           {errors.estimate && <FieldError message={errors.estimate.message} />}
         </div>
+      </div>
+
+      <div className="field">
+        <span className="field-label">Étiquettes</span>
+        <Controller
+          control={control}
+          name="labelIds"
+          render={({ field }) => (
+            <LabelPicker
+              selectedIds={field.value}
+              onChange={field.onChange}
+            />
+          )}
+        />
+        {errors.labelIds && <FieldError message={errors.labelIds.message} />}
       </div>
 
       <div className="field">
