@@ -102,8 +102,30 @@ function postedBody() {
   return post ? JSON.parse(String(post.init?.body)) : null
 }
 
+type User = ReturnType<typeof userEvent.setup>
+
+function projectTrigger() {
+  return screen.getByRole("combobox", { name: /Projet/ })
+}
+
+function statusTrigger() {
+  return screen.getByRole("combobox", { name: /Statut/ })
+}
+
+async function pickOption(user: User, trigger: HTMLElement, name: string) {
+  await user.click(trigger)
+  await user.click(await screen.findByRole("option", { name }))
+}
+
+async function pickProject(user: User, name: string) {
+  await pickOption(user, projectTrigger(), name)
+}
+
 async function waitForProjects() {
+  const user = userEvent.setup()
+  await user.click(projectTrigger())
   await screen.findByRole("option", { name: /Refonte site/ })
+  await user.keyboard("{Escape}")
 }
 
 beforeEach(() => {
@@ -124,12 +146,109 @@ describe("CreateTaskDialog", () => {
     expect(screen.queryByRole("dialog")).toBeNull()
   })
 
-  it("should list projects with their client name", async () => {
+  it("should not render any native select", async () => {
     renderDialog({})
+    await waitForProjects()
+
+    expect(document.querySelector("select")).toBeNull()
+  })
+
+  it("should show the placeholder until a project is chosen", async () => {
+    renderDialog({})
+    await waitForProjects()
+
+    expect(projectTrigger()).toHaveTextContent("Choisir un projet…")
+  })
+
+  it("should list projects with their client name", async () => {
+    const user = userEvent.setup()
+    renderDialog({})
+
+    await user.click(projectTrigger())
 
     expect(
       await screen.findByRole("option", { name: "Acme · Refonte site" }),
     ).toBeInTheDocument()
+    expect(
+      screen.getByRole("option", { name: "Perso · Open source" }),
+    ).toBeInTheDocument()
+  })
+
+  it("should preselect the default project when provided", async () => {
+    renderDialog({ defaultProjectId: "p2" })
+
+    await waitFor(() =>
+      expect(projectTrigger()).toHaveTextContent("Perso · Open source"),
+    )
+  })
+
+  it("should filter projects when typing in the search field", async () => {
+    const user = userEvent.setup()
+    renderDialog({})
+    await waitForProjects()
+
+    await user.click(projectTrigger())
+    await user.type(screen.getByPlaceholderText("Rechercher un projet…"), "open")
+
+    expect(screen.getAllByRole("option")).toHaveLength(1)
+    expect(
+      screen.getByRole("option", { name: "Perso · Open source" }),
+    ).toBeInTheDocument()
+  })
+
+  it("should pick a project with the keyboard", async () => {
+    const user = userEvent.setup()
+    renderDialog({})
+    await waitForProjects()
+
+    await user.click(projectTrigger())
+    await user.keyboard("{ArrowDown}{Enter}")
+
+    expect(projectTrigger()).toHaveTextContent("Perso · Open source")
+  })
+
+  it("should close the menu on Escape without closing the dialog", async () => {
+    const user = userEvent.setup()
+    const { onOpenChange } = renderDialog({})
+    await waitForProjects()
+
+    await user.click(projectTrigger())
+    await user.keyboard("{Escape}")
+
+    expect(screen.queryByRole("listbox")).toBeNull()
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it("should mark the project field invalid then clear the error once chosen", async () => {
+    const user = userEvent.setup()
+    renderDialog({})
+    await waitForProjects()
+
+    await user.click(screen.getByRole("button", { name: "Créer la tâche" }))
+    expect(await screen.findByText("Choisis un projet.")).toBeVisible()
+    expect(projectTrigger()).toHaveAttribute("aria-invalid", "true")
+
+    await pickProject(user, "Acme · Refonte site")
+
+    await waitFor(() =>
+      expect(screen.queryByText("Choisis un projet.")).toBeNull(),
+    )
+    expect(projectTrigger()).not.toHaveAttribute("aria-invalid")
+  })
+
+  it("should offer the three statuses with Backlog preselected", async () => {
+    const user = userEvent.setup()
+    renderDialog({})
+    await waitForProjects()
+
+    expect(statusTrigger()).toHaveTextContent("Backlog")
+    await user.click(statusTrigger())
+
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Backlog",
+      "En cours",
+      "À facturer",
+    ])
   })
 
   it("should show an empty state when there is no project", async () => {
@@ -205,21 +324,20 @@ describe("CreateTaskDialog", () => {
     const user = userEvent.setup()
     renderDialog({})
     await waitForProjects()
-    const select = screen.getByLabelText(/Projet/)
     const toggle = screen.getByRole("switch", { name: "Facturable" })
 
-    await user.selectOptions(select, "p2")
+    await pickProject(user, "Perso · Open source")
     expect(toggle).not.toBeChecked()
 
-    await user.selectOptions(select, "p1")
+    await pickProject(user, "Acme · Refonte site")
     expect(toggle).toBeChecked()
 
     await user.click(toggle)
     expect(toggle).not.toBeChecked()
 
-    await user.selectOptions(select, "p1")
-    await user.selectOptions(select, "p2")
-    await user.selectOptions(select, "p1")
+    await pickProject(user, "Acme · Refonte site")
+    await pickProject(user, "Perso · Open source")
+    await pickProject(user, "Acme · Refonte site")
     expect(toggle).not.toBeChecked()
   })
 
@@ -230,7 +348,7 @@ describe("CreateTaskDialog", () => {
 
     await user.type(screen.getByLabelText(/Titre/), "  Écrire le brief  ")
     await user.type(screen.getByLabelText("Description"), "Détails")
-    await user.selectOptions(screen.getByLabelText("Statut"), "IN_PROGRESS")
+    await pickOption(user, statusTrigger(), "En cours")
     await user.type(screen.getByLabelText(/Estimation/), "1.5")
     await user.click(screen.getByRole("button", { name: "Créer la tâche" }))
 
