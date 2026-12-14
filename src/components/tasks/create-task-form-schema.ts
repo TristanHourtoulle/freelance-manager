@@ -11,6 +11,9 @@ export const CREATE_TASK_STATUS_OPTIONS = [
 ] as const
 
 const NUMBER_PATTERN = /^-?\d+([.,]\d+)?$/
+// Checked on the text, not the float, so 1.255 is never misjudged by rounding.
+// Trailing zeros ("1.250") are not significant and stay accepted.
+const AT_MOST_TWO_DECIMALS_PATTERN = /^-?\d+([.,]\d{1,2}0*)?$/
 
 /**
  * Parses the free-text estimate field into a number of days.
@@ -50,6 +53,11 @@ export const createTaskFormSchema = z.object({
       ctx.addIssue({
         code: "custom",
         message: "L’estimation doit être comprise entre 0 et 9999,99 jours.",
+      })
+    } else if (!AT_MOST_TWO_DECIMALS_PATTERN.test(value.trim())) {
+      ctx.addIssue({
+        code: "custom",
+        message: "L’estimation ne peut pas avoir plus de 2 décimales.",
       })
     }
   }),

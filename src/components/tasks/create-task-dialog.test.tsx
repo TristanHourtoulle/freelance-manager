@@ -185,6 +185,9 @@ describe("CreateTaskDialog", () => {
     ["Infinity", "L’estimation doit être un nombre."],
     ["-1", "L’estimation doit être comprise entre 0 et 9999,99 jours."],
     ["10000", "L’estimation doit être comprise entre 0 et 9999,99 jours."],
+    ["1.255", "L’estimation ne peut pas avoir plus de 2 décimales."],
+    ["0.001", "L’estimation ne peut pas avoir plus de 2 décimales."],
+    ["1,255", "L’estimation ne peut pas avoir plus de 2 décimales."],
   ])("should reject the estimate %s", async (value, message) => {
     const user = userEvent.setup()
     renderDialog({ defaultProjectId: "p1" })
@@ -258,6 +261,18 @@ describe("CreateTaskDialog", () => {
       status: "BACKLOG",
       billable: true,
     })
+  })
+
+  it("should accept an estimate with two decimals", async () => {
+    const user = userEvent.setup()
+    renderDialog({ defaultProjectId: "p1" })
+    await waitForProjects()
+
+    await user.type(screen.getByLabelText(/Titre/), "Tâche")
+    await user.type(screen.getByLabelText(/Estimation/), "1.25")
+    await user.click(screen.getByRole("button", { name: "Créer la tâche" }))
+
+    await waitFor(() => expect(postedBody()?.estimateDays).toBe(1.25))
   })
 
   it("should accept an estimate of zero", async () => {
