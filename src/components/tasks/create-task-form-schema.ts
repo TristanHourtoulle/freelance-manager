@@ -1,4 +1,5 @@
 import { z } from "zod/v4"
+import { MAX_LABELS_PER_TASK } from "@/domain/labels/types"
 import type { CreateTaskPayload } from "@/hooks/use-tasks"
 
 export const MAX_TITLE_LENGTH = 300
@@ -62,6 +63,12 @@ export const createTaskFormSchema = z.object({
       })
     }
   }),
+  labelIds: z
+    .array(z.string())
+    .max(
+      MAX_LABELS_PER_TASK,
+      `Une tâche ne peut pas avoir plus de ${MAX_LABELS_PER_TASK} étiquettes.`,
+    ),
 })
 
 export type CreateTaskFormValues = z.infer<typeof createTaskFormSchema>
@@ -85,6 +92,7 @@ export function buildCreateTaskPayload(
     ...(description === "" ? {} : { description }),
     status: values.status,
     ...(estimateDays === null ? {} : { estimateDays }),
+    ...(values.labelIds.length === 0 ? {} : { labelIds: values.labelIds }),
     billable,
   }
 }
