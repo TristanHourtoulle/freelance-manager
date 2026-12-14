@@ -16,6 +16,8 @@ export const qk = {
   analytics: <R>(range: R) => ["analytics", range] as const,
   analyticsAll: () => ["analytics"] as const,
 
+  labels: () => ["labels"] as const,
+
   clients: () => ["clients"] as const,
   client: {
     all: () => ["client"] as const,

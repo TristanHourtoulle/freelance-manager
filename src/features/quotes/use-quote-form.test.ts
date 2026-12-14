@@ -63,6 +63,7 @@ function task(overrides: Partial<TaskDTO> = {}): TaskDTO {
     billable: true,
     nonBillableReason: null,
     nonBillableNote: null,
+    labels: [],
     ...overrides,
   }
 }

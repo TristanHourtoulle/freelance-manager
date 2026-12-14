@@ -39,6 +39,8 @@ async function handle<T>(res: Response): Promise<T> {
     } catch {}
     throw new ApiError(message, res.status)
   }
+  // 204 carries no body (e.g. DELETE /api/labels/[id]); parsing it would throw.
+  if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }
 
