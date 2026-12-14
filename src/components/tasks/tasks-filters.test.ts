@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   DEFAULT_TASK_STATUS_CHIP,
+  hasActiveTaskFilters,
   parseTasksFilters,
   TASK_SOURCE_CHIP_OPTIONS,
   serializeTasksFilters,
@@ -174,5 +175,46 @@ describe("statusChipToApi", () => {
 
   it("should map invoiced to invoiced=true", () => {
     expect(statusChipToApi("invoiced")).toEqual({ invoiced: true })
+  })
+})
+
+describe("hasActiveTaskFilters", () => {
+  const idle = {
+    searchTerm: "",
+    status: DEFAULT_TASK_STATUS_CHIP,
+    sources: [],
+    clientIds: [],
+    projectIds: [],
+    sort: null,
+  } as const
+
+  it("should return false when nothing is narrowed or sorted", () => {
+    expect(hasActiveTaskFilters(idle)).toBe(false)
+  })
+
+  it("should return false when the search is only whitespace", () => {
+    expect(hasActiveTaskFilters({ ...idle, searchTerm: "  \t " })).toBe(false)
+  })
+
+  it("should return true when the search has text", () => {
+    expect(hasActiveTaskFilters({ ...idle, searchTerm: "abc" })).toBe(true)
+  })
+
+  it("should return true when the status differs from the default chip", () => {
+    expect(hasActiveTaskFilters({ ...idle, status: "all" })).toBe(true)
+    expect(hasActiveTaskFilters({ ...idle, status: "done" })).toBe(true)
+  })
+
+  it("should return true when a source is selected", () => {
+    expect(hasActiveTaskFilters({ ...idle, sources: ["LINEAR"] })).toBe(true)
+  })
+
+  it("should return true when a client or a project is selected", () => {
+    expect(hasActiveTaskFilters({ ...idle, clientIds: ["c1"] })).toBe(true)
+    expect(hasActiveTaskFilters({ ...idle, projectIds: ["p1"] })).toBe(true)
+  })
+
+  it("should return true when a sort is set", () => {
+    expect(hasActiveTaskFilters({ ...idle, sort: "estimate" })).toBe(true)
   })
 })

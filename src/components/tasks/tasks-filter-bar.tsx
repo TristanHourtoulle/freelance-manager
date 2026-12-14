@@ -42,6 +42,9 @@ export interface TasksFilterBarProps {
   clientIds: readonly string[]
   projectIds: readonly string[]
   onSelectionChange: (selection: TasksSelection) => void
+  /** Whether any filter or sort is active; the reset button only shows then. */
+  hasActiveFilters: boolean
+  onReset: () => void
 }
 
 /**
@@ -78,6 +81,8 @@ export function TasksFilterBar({
   clientIds,
   projectIds,
   onSelectionChange,
+  hasActiveFilters,
+  onReset,
 }: TasksFilterBarProps) {
   const sourceValue = sourceToChipValue(sources)
 
@@ -151,6 +156,12 @@ export function TasksFilterBar({
           projectIds={projectIds}
           onSelectionChange={onSelectionChange}
         />
+        {hasActiveFilters && (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onReset}>
+            <Icon name="x" size={12} />
+            Réinitialiser les filtres
+          </button>
+        )}
       </div>
     </div>
   )

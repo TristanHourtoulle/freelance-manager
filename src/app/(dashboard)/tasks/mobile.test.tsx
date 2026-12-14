@@ -689,8 +689,40 @@ describe("MobileTasksPage URL filters", () => {
     expect(
       screen.getByText("Aucune task ne correspond aux filtres actuels"),
     ).toBeInTheDocument()
-    fireEvent.click(
+    // The filter row button and the empty-state button share the same label.
+    const buttons = screen.getAllByRole("button", {
+      name: "Réinitialiser les filtres",
+    })
+    expect(buttons).toHaveLength(2)
+    fireEvent.click(buttons[1]!)
+
+    expect(replaceMock).toHaveBeenCalledWith("/tasks", { scroll: false })
+  })
+
+  it("should hide the filter row reset button when no filter or sort is active", () => {
+    render(<MobileTasksPage />)
+
+    expect(
+      screen.queryByRole("button", { name: "Réinitialiser les filtres" }),
+    ).not.toBeInTheDocument()
+  })
+
+  it("should show the filter row reset button when only a sort is active", () => {
+    urlState.query = "sort=estimate"
+
+    render(<MobileTasksPage />)
+
+    expect(
       screen.getByRole("button", { name: "Réinitialiser les filtres" }),
+    ).toBeInTheDocument()
+  })
+
+  it("should clear the URL when the filter row reset button is tapped", () => {
+    urlState.query = "status=done&source=LINEAR&clientIds=client-1"
+
+    render(<MobileTasksPage />)
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Réinitialiser les filtres" })[0]!,
     )
 
     expect(replaceMock).toHaveBeenCalledWith("/tasks", { scroll: false })
