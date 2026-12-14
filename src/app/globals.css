@@ -2125,9 +2125,51 @@ textarea {
   color: var(--accent);
 }
 @media (pointer: coarse) {
-  .sort-menu-option {
+  .sort-menu-option,
+  .select-field-option {
     min-height: 44px;
   }
+}
+
+/* Form-field select: trigger styled like .select, popover spans the field. */
+.select-field {
+  position: relative;
+  width: 100%;
+}
+.select-field-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  background-image: none;
+  padding-right: 12px;
+}
+.select-field-trigger[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.select-field-trigger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.select-field-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select-field-value.is-placeholder {
+  color: var(--text-3);
+}
+.select-field-pop {
+  left: 0;
+  right: 0;
+  width: auto;
+  max-width: none;
+}
+.select-field-pop .filter-pop-list {
+  outline: none;
+  max-height: 220px;
 }
 
 /* Mobile filter row: the popovers span the whole row so they never overflow
