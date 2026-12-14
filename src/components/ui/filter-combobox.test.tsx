@@ -47,6 +47,40 @@ function openPopover() {
   return screen.getByRole("combobox")
 }
 
+describe("FilterCombobox swatch and disabled", () => {
+  it("should render a color dot for options with a swatch", () => {
+    render(
+      <FilterCombobox
+        label="Filtres"
+        options={[{ id: "a", label: "Alpha", swatch: "#ef4444" }]}
+        selected={[]}
+        onChange={() => {}}
+      />,
+    )
+    openPopover()
+    const dot = screen
+      .getByRole("option")
+      .querySelector(".filter-option-swatch") as HTMLElement
+    expect(dot.style.background).toBe("rgb(239, 68, 68)")
+  })
+
+  it("should not open when disabled", () => {
+    render(
+      <FilterCombobox
+        label="Filtres"
+        options={OPTIONS}
+        selected={[]}
+        onChange={() => {}}
+        disabled
+      />,
+    )
+    const trigger = screen.getByRole("button", { name: /^Filtres/ })
+    expect(trigger).toBeDisabled()
+    fireEvent.click(trigger)
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
+  })
+})
+
 describe("FilterCombobox", () => {
   it("opens on trigger click with focus in the search field and closes on outside click", () => {
     render(<Harness />)

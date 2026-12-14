@@ -28,6 +28,8 @@ export interface FilterComboboxOption {
   label: string
   groupId?: string
   hint?: string
+  /** Optional `#rrggbb` color rendered as a dot before the label. */
+  swatch?: string
 }
 
 /**
@@ -41,6 +43,8 @@ export interface FilterComboboxProps {
   onChange: (ids: string[]) => void
   placeholder?: string
   emptyLabel?: string
+  /** Disables the trigger and the clear button; the popover stays closed. */
+  disabled?: boolean
 }
 
 interface Section {
@@ -74,6 +78,7 @@ export function FilterCombobox({
   onChange,
   placeholder = "Rechercher…",
   emptyLabel = "Aucun résultat",
+  disabled = false,
 }: FilterComboboxProps) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
@@ -196,6 +201,7 @@ export function FilterCombobox({
         aria-expanded={open}
         aria-controls={listId}
         aria-label={`${label} ${count}`}
+        disabled={disabled}
         onClick={toggleOpen}
       >
         <Icon name="filter" size={14} />
@@ -223,11 +229,12 @@ export function FilterCombobox({
         aria-label={`Effacer les filtres ${label}`}
         aria-hidden={count === 0 || undefined}
         tabIndex={count === 0 ? -1 : undefined}
+        disabled={disabled}
         onClick={() => onChange([])}
       >
         <Icon name="x" size={13} />
       </button>
-      {open && (
+      {open && !disabled && (
         <div className="filter-pop">
           <div className="filter-pop-search">
             <Icon name="search" size={13} className="muted" />
@@ -293,6 +300,13 @@ export function FilterCombobox({
                       tabIndex={-1}
                       aria-hidden="true"
                     />
+                    {o.swatch && (
+                      <span
+                        className="filter-option-swatch"
+                        style={{ background: o.swatch }}
+                        aria-hidden="true"
+                      />
+                    )}
                     <span className="filter-option-label">{o.label}</span>
                     {o.hint && (
                       <span className="filter-option-hint">{o.hint}</span>

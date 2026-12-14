@@ -2107,6 +2107,97 @@ textarea {
   font-size: 12px;
   color: var(--text-3);
 }
+.filter-option-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 99px;
+  flex-shrink: 0;
+}
+.filter-combobox:has(> .btn:disabled) {
+  opacity: 0.55;
+}
+
+/* Task labels */
+.label-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  border: 1px solid transparent;
+  border-radius: 99px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.label-chip-md {
+  padding: 3px 9px;
+  font-size: 11.5px;
+}
+.label-chip-sm {
+  padding: 1px 7px;
+  font-size: 10.5px;
+}
+.label-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 160px;
+}
+.label-chip-more {
+  background: var(--bg-2);
+  color: var(--text-2);
+  border-color: var(--border);
+}
+.label-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px;
+  border: 0;
+  border-radius: 99px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.75;
+}
+.label-chip-remove:hover,
+.label-chip-remove:focus-visible {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.12);
+}
+.label-chip-list,
+.label-picker-selected {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.label-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.label-color-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.label-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 99px;
+  border: 2px solid transparent;
+  padding: 0;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.label-swatch[aria-checked="true"] {
+  border-color: var(--text-0);
+}
+.label-swatch:focus-visible {
+  outline: 2px solid var(--text-1);
+  outline-offset: 2px;
+}
 .filter-pop-footer {
   display: flex;
   justify-content: flex-end;
