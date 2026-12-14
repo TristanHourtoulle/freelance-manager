@@ -46,6 +46,7 @@ import { NonBillableDialog } from "@/components/tasks/non-billable-dialog"
 import { useToast } from "@/components/providers/toast-provider"
 import { TaskIdLink } from "@/components/ui/task-id-link"
 import { TaskEffortInput } from "@/components/tasks/task-effort-input"
+import { TaskLabelsCell } from "@/components/tasks/task-labels-cell"
 import { InfiniteScrollSentinel } from "@/components/ui/infinite-scroll-sentinel"
 
 export function MobileTasksPage() {
@@ -429,6 +430,7 @@ export function MobileTasksPage() {
                           </span>
                         )}
                       </button>
+                      <TaskLabelsCell task={t} />
                       <div className="task-meta">
                         <span>
                           <Icon name="clock" size={11} /> {t.estimate ?? "—"}j

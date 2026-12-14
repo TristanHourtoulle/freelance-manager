@@ -38,6 +38,7 @@ vi.mock("@/hooks/use-tasks", () => ({
   useTaskCounts: (filters: unknown) => useTaskCountsMock(filters),
   useSyncLinear: () => ({ mutate: vi.fn(), isPending: false }),
   useUpdateTaskEffort: () => ({ mutate: vi.fn(), isPending: false }),
+  useSetTaskLabels: () => ({ mutate: vi.fn(), isPending: false }),
   useSetTaskBillability: () => ({
     mutate: setBillabilityMock,
     isPending: false,

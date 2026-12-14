@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react"
-import { describe, expect, it, vi, beforeEach } from "vitest"
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest"
 import { MobileTasksPage } from "./mobile"
 import type { TaskDTO, TaskFilters } from "@/hooks/use-tasks"
 
@@ -30,6 +30,7 @@ vi.mock("@/hooks/use-tasks", () => ({
   useTaskCounts: (filters: unknown) => useTaskCountsMock(filters),
   useSyncLinear: () => ({ mutate: vi.fn(), isPending: false }),
   useUpdateTaskEffort: () => ({ mutate: updateEffortMock, isPending: false }),
+  useSetTaskLabels: () => ({ mutate: vi.fn(), isPending: false }),
   useBulkSetTaskBillability: () => ({
     mutate: bulkBillabilityMock,
     isPending: false,
@@ -195,6 +196,19 @@ function mockTasks(data: TaskDTO[]) {
 beforeEach(() => {
   urlState.query = ""
   replaceMock.mockReset()
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  )
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 function effortInput() {

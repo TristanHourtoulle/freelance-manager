@@ -9,6 +9,8 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react"
 import { Icon } from "@/components/ui/icon"
+import { useClickOutside } from "@/hooks/use-click-outside"
+import { useEscapeKey } from "@/hooks/use-escape-key"
 import { fuzzyScore, normalizeSearchText } from "@/lib/fuzzy-score"
 
 /**
@@ -123,29 +125,11 @@ export function FilterCombobox({
     inputRef.current?.focus()
   }, [open])
 
-  useEffect(() => {
-    if (!open) return
-    function onMouseDown(e: MouseEvent) {
-      if (
-        wrapperRef.current &&
-        !wrapperRef.current.contains(e.target as Node)
-      ) {
-        setOpen(false)
-      }
-    }
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        setOpen(false)
-        triggerRef.current?.focus()
-      }
-    }
-    document.addEventListener("mousedown", onMouseDown)
-    document.addEventListener("keydown", onKeyDown)
-    return () => {
-      document.removeEventListener("mousedown", onMouseDown)
-      document.removeEventListener("keydown", onKeyDown)
-    }
-  }, [open])
+  useClickOutside([wrapperRef], () => setOpen(false), { enabled: open })
+  useEscapeKey(() => {
+    setOpen(false)
+    triggerRef.current?.focus()
+  }, open)
 
   useEffect(() => {
     const el = optionRefs.current.get(activeIndex)
