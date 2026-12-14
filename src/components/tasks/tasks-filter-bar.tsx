@@ -96,8 +96,15 @@ export function TasksFilterBar({
   projectIds,
   onSelectionChange,
 }: TasksFilterBarProps) {
-  const sourceValue: SourceChipId =
-    sources.length === 1 && sources[0] ? sources[0] : "all"
+  // Several sources (hand-written or shared URL) match no single segment:
+  // "multiple" is not an option, so no segment is shown as pressed instead of
+  // misreporting "Tout" while the server filters on those sources.
+  const sourceValue: SourceChipId | "multiple" =
+    sources.length === 0
+      ? "all"
+      : sources.length === 1 && sources[0]
+        ? sources[0]
+        : "multiple"
 
   const visibleProjects = useMemo(
     () =>
@@ -201,10 +208,13 @@ export function TasksFilterBar({
           onChange={onStatusFilterChange}
           label="Filtrer par statut"
         />
-        <SegmentedControl<SourceChipId>
+        <SegmentedControl<SourceChipId | "multiple">
           options={SOURCE_OPTIONS}
           value={sourceValue}
-          onChange={(id) => onSourcesChange(id === "all" ? [] : [id])}
+          onChange={(id) => {
+            if (id === "multiple") return
+            onSourcesChange(id === "all" ? [] : [id])
+          }}
           label="Filtrer par source"
         />
         <SortMenu

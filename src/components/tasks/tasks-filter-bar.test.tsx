@@ -77,6 +77,30 @@ describe("TasksFilterBar", () => {
     ).toBeInTheDocument()
   })
 
+  it("should press no source segment when several sources are active", () => {
+    renderBar({ sources: ["LINEAR", "REGIE"] })
+
+    for (const name of ["Tout", "Linear", "Régie", "Manuelle"]) {
+      expect(sourceButton(name)).toHaveAttribute("aria-pressed", "false")
+    }
+  })
+
+  it("should replace several active sources by one when a segment is chosen", () => {
+    const props = renderBar({ sources: ["LINEAR", "REGIE"] })
+
+    fireEvent.click(sourceButton("Manuelle"))
+
+    expect(props.onSourcesChange).toHaveBeenCalledWith(["MANUAL"])
+  })
+
+  it("should clear several active sources when Tout is chosen", () => {
+    const props = renderBar({ sources: ["LINEAR", "REGIE"] })
+
+    fireEvent.click(sourceButton("Tout"))
+
+    expect(props.onSourcesChange).toHaveBeenCalledWith([])
+  })
+
   it("should offer the five sort choices in a styled listbox, never a native select", () => {
     renderBar()
 
