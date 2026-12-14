@@ -1,6 +1,7 @@
 "use client"
 
 import { BillingDefaultsCard } from "@/components/settings/billing-defaults-card"
+import { LabelsCard } from "@/components/settings/labels-card"
 import { LinearIntegrationCard } from "@/components/settings/linear-integration-card"
 import { PushNotificationsCard } from "@/components/settings/push-notifications-card"
 import { MobileTopbar } from "@/components/mobile/mobile-topbar"
@@ -19,7 +20,7 @@ function DesktopSettingsPage() {
         <div>
           <h1 className="page-title">Réglages</h1>
           <div className="page-sub">
-            Intégrations et paramètres de facturation par défaut.
+            Intégrations, facturation par défaut et étiquettes.
           </div>
         </div>
       </div>
@@ -27,6 +28,7 @@ function DesktopSettingsPage() {
       <div className="col gap-16">
         <LinearIntegrationCard />
         <BillingDefaultsCard />
+        <LabelsCard />
         <PushNotificationsCard />
       </div>
     </div>
@@ -45,6 +47,7 @@ function MobileSettingsPage() {
         <div className="m-stack">
           <LinearIntegrationCard />
           <BillingDefaultsCard />
+          <LabelsCard />
           <PushNotificationsCard />
         </div>
       </div>
