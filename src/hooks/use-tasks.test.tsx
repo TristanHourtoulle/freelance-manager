@@ -380,7 +380,7 @@ describe("useSetTaskLabels", () => {
       labelIds: ["l1", "l2"],
     })
     const keys = invalidate.mock.calls.map((c) => c[0]?.queryKey)
-    expect(keys).toEqual(expect.arrayContaining([["tasks"]]))
+    expect(keys).toEqual(expect.arrayContaining([["tasks"], ["labels"]]))
     expect(toastMock).not.toHaveBeenCalled()
   })
 
