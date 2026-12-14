@@ -11,7 +11,8 @@ export const CREATE_TASK_STATUS_OPTIONS = [
 ] as const
 
 const NUMBER_PATTERN = /^-?\d+([.,]\d+)?$/
-// Checked on the text, not the float, so 1.255 is never misjudged by rounding.
+// The 2-decimal check runs on the typed text, not the parsed number, to avoid
+// float rounding artefacts (e.g. 1.255 must be rejected, not rounded).
 // Trailing zeros ("1.250") are not significant and stay accepted.
 const AT_MOST_TWO_DECIMALS_PATTERN = /^-?\d+([.,]\d{1,2}0*)?$/
 
