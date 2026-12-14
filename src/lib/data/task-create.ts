@@ -1,5 +1,6 @@
 import "server-only"
 import { revalidateTag } from "next/cache"
+import type { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/db"
 import { clientsTag } from "@/lib/data/clients"
 import { projectsTag } from "@/lib/data/projects"
@@ -7,10 +8,15 @@ import { navTag } from "@/lib/data/nav"
 import {
   findOrCreateByExternalRef,
   isUniqueViolation,
-} from "@/lib/mcp/tools/idempotency"
+} from "@/lib/data/idempotency"
 
 const NON_BILLABLE_PROJECT_NOTE = "Projet non facturable"
-const COMPLETED_STATUSES = new Set(["PENDING_INVOICE", "DONE"])
+
+/** Statuses that mean the work is finished, so `completedAt` is stamped. */
+export const COMPLETED_STATUSES: ReadonlySet<string> = new Set([
+  "PENDING_INVOICE",
+  "DONE",
+])
 const IDENTIFIER_ATTEMPTS = 10
 
 /** Thrown when the project does not exist or belongs to another user. */
@@ -50,6 +56,23 @@ export const TASK_CREATE_SELECT = {
   nonBillableReason: true,
   nonBillableNote: true,
 } as const
+
+/** Thrown when an `externalRef` already identifies a task of another project. */
+export class TaskExternalRefConflictError extends Error {
+  constructor() {
+    super("externalRef already used by a task in another project")
+    this.name = "TaskExternalRefConflictError"
+  }
+}
+
+export type LocalTaskRow = Prisma.TaskGetPayload<{
+  select: typeof TASK_CREATE_SELECT
+}>
+
+export interface CreateLocalTaskResult {
+  row: LocalTaskRow
+  created: boolean
+}
 
 export interface CreateLocalTaskInput {
   projectId: string
@@ -118,11 +141,20 @@ export function invalidateTaskViews(userId: string): void {
  *
  * @param userId - The owner; the project must belong to them.
  * @param input - Validated task payload.
+ * @param options - `rejectCrossProjectReplay` makes a replay of an existing
+ *   `externalRef` that belongs to another project fail instead of returning
+ *   that task (the MCP tool keeps its historical behaviour and leaves it off).
  * @returns The task row and whether this call created it.
  * @throws TaskProjectNotFoundError when the project is unknown or foreign.
  * @throws TaskIdentifierAllocationError when no identifier could be allocated.
+ * @throws TaskExternalRefConflictError when `rejectCrossProjectReplay` is set
+ *   and the existing task lives in another project.
  */
-export async function createLocalTask(userId: string, input: CreateLocalTaskInput) {
+export async function createLocalTask(
+  userId: string,
+  input: CreateLocalTaskInput,
+  options: { rejectCrossProjectReplay?: boolean } = {},
+): Promise<CreateLocalTaskResult> {
   const project = await prisma.project.findFirst({
     where: { id: input.projectId, userId },
     select: { id: true, clientId: true, key: true, billable: true },
@@ -177,6 +209,13 @@ export async function createLocalTask(userId: string, input: CreateLocalTaskInpu
       ),
   )
 
+  if (
+    !result.created &&
+    options.rejectCrossProjectReplay &&
+    result.row.projectId !== project.id
+  ) {
+    throw new TaskExternalRefConflictError()
+  }
   if (result.created) invalidateTaskViews(userId)
   return result
 }

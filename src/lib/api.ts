@@ -42,6 +42,17 @@ export function apiNotFound() {
   return NextResponse.json({ error: "Not Found" }, { status: 404 })
 }
 
+export function apiConflict(detail: string) {
+  return NextResponse.json({ error: "Conflict", detail }, { status: 409 })
+}
+
+export function apiServiceUnavailable(detail: string) {
+  return NextResponse.json(
+    { error: "Service Unavailable", detail },
+    { status: 503 },
+  )
+}
+
 export function apiServerError(error: unknown) {
   if (error instanceof ZodError) {
     return apiBadRequest(error.flatten())

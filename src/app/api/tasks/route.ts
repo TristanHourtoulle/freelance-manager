@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
-import { taskReference } from "@/domain/tasks/reference"
+import { serializeTask } from "@/lib/data/task-dto"
 import {
   apiBadRequest,
+  apiConflict,
   apiNotFound,
   apiServerError,
+  apiServiceUnavailable,
   apiUnauthorized,
   requireSameOrigin,
   buildPagedResponse,
-  decimalToNumber,
   getAuthUser,
   parsePagination,
   parseSearchQuery,
@@ -19,6 +20,7 @@ import {
 } from "@/lib/schemas/task"
 import {
   createLocalTask,
+  TaskExternalRefConflictError,
   TaskIdentifierAllocationError,
   TaskProjectNotFoundError,
 } from "@/lib/data/task-create"
@@ -144,25 +146,7 @@ export async function GET(req: Request) {
 
     const paged = buildPagedResponse(rows, limit)
     return NextResponse.json({
-      data: paged.data.map((t) => ({
-        id: t.id,
-        linearIssueId: t.linearIssueId,
-        linearIdentifier: taskReference(t),
-        linearUrl: t.linearUrl,
-        title: t.title,
-        status: t.status,
-        priority: t.priority,
-        estimate: decimalToNumber(t.estimate),
-        actualDays: decimalToNumber(t.actualDays),
-        completedAt: t.completedAt?.toISOString() ?? null,
-        invoiceId: t.invoiceId,
-        taskGroupId: t.taskGroupId,
-        clientId: t.clientId,
-        projectId: t.projectId,
-        billable: t.billable,
-        nonBillableReason: t.nonBillableReason,
-        nonBillableNote: t.nonBillableNote,
-      })),
+      data: paged.data.map(serializeTask),
       nextCursor: paged.nextCursor,
       hasMore: paged.hasMore,
     })
@@ -194,32 +178,20 @@ export async function POST(req: Request) {
 
   try {
     const body = taskCreateBodySchema.parse(await req.json())
-    const { row, created } = await createLocalTask(user.id, {
-      ...body,
-      source: "MANUAL",
-      externalRef:
-        body.externalRef ??
-        `${MANUAL_EXTERNAL_REF_PREFIX}${crypto.randomUUID()}`,
-    })
+    const { row, created } = await createLocalTask(
+      user.id,
+      {
+        ...body,
+        source: "MANUAL",
+        externalRef:
+          body.externalRef ??
+          `${MANUAL_EXTERNAL_REF_PREFIX}${crypto.randomUUID()}`,
+      },
+      { rejectCrossProjectReplay: true },
+    )
     return NextResponse.json(
       {
-        id: row.id,
-        linearIssueId: row.linearIssueId,
-        linearIdentifier: taskReference(row),
-        linearUrl: row.linearUrl,
-        title: row.title,
-        status: row.status,
-        priority: row.priority,
-        estimate: decimalToNumber(row.estimate),
-        actualDays: decimalToNumber(row.actualDays),
-        completedAt: row.completedAt?.toISOString() ?? null,
-        invoiceId: row.invoiceId,
-        taskGroupId: row.taskGroupId,
-        clientId: row.clientId,
-        projectId: row.projectId,
-        billable: row.billable,
-        nonBillableReason: row.nonBillableReason,
-        nonBillableNote: row.nonBillableNote,
+        ...serializeTask(row),
         source: row.source,
         externalRef: row.externalRef,
       },
@@ -230,8 +202,11 @@ export async function POST(req: Request) {
     if (error instanceof SyntaxError) {
       return apiBadRequest("Invalid JSON body")
     }
+    if (error instanceof TaskExternalRefConflictError) {
+      return apiConflict(error.message)
+    }
     if (error instanceof TaskIdentifierAllocationError) {
-      return NextResponse.json({ error: error.message }, { status: 503 })
+      return apiServiceUnavailable(error.message)
     }
     return apiServerError(error)
   }

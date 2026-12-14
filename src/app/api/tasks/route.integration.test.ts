@@ -286,6 +286,26 @@ describe("POST /api/tasks (integration)", () => {
     )
   })
 
+  it("should return 409 when the externalRef belongs to another project", async () => {
+    const { project, client } = await setup()
+    const other = await makeProject(ctx.prisma, {
+      userId: currentUser.id,
+      clientId: client.id,
+      key: "OT",
+    })
+    const { POST } = await import("./route")
+    await POST(
+      postRequest({ projectId: project.id, title: "A", externalRef: "r:2" }),
+    )
+
+    const res = await POST(
+      postRequest({ projectId: other.id, title: "B", externalRef: "r:2" }),
+    )
+
+    expect(res.status).toBe(409)
+    expect(await ctx.prisma.task.count()).toBe(1)
+  })
+
   it("should return 404 and write nothing for another user's project", async () => {
     const owner = await makeUser(ctx.prisma)
     const ownerClient = await makeClient(ctx.prisma, { userId: owner.id })

@@ -5,6 +5,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { prisma } from "@/lib/db"
 import { decimalToNumber } from "@/lib/api"
 import {
+  COMPLETED_STATUSES,
   createLocalTask,
   invalidateTaskViews,
   TaskIdentifierAllocationError,
@@ -57,7 +58,6 @@ const setTaskStatusOutput = z.object({
 type CreateTaskArgs = z.output<typeof taskCreateSchema>
 type SetTaskStatusArgs = z.output<typeof setTaskStatusInput>
 
-const COMPLETED_STATUSES = new Set(["PENDING_INVOICE", "DONE"])
 
 /**
  * Handler for the create_task tool: creates a task that is not mirrored from

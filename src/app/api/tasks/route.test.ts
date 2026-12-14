@@ -355,6 +355,30 @@ describe("POST /api/tasks", () => {
     expect(prismaMock.task.create).not.toHaveBeenCalled()
   })
 
+  it("should return 409 when the externalRef already belongs to another project", async () => {
+    prismaMock.task.findUnique.mockResolvedValue(
+      createdRow({ projectId: "p2" }),
+    )
+    const { POST } = await import("./route")
+    const res = await POST(
+      post({ projectId: "p1", title: "Again", externalRef: "manual:abc" }),
+    )
+
+    expect(res.status).toBe(409)
+    expect(prismaMock.task.create).not.toHaveBeenCalled()
+  })
+
+  it("should return 503 when no task identifier can be allocated", async () => {
+    prismaMock.task.create.mockRejectedValue({ code: "P2002" })
+    const { POST } = await import("./route")
+    const res = await POST(post({ projectId: "p1", title: "Busy" }))
+    const body = await res.json()
+
+    expect(res.status).toBe(503)
+    expect(body.error).toBe("Service Unavailable")
+    expect(prismaMock.task.create).toHaveBeenCalledTimes(10)
+  })
+
   it.each([
     ["an empty title", { title: "" }],
     ["a whitespace title", { title: "   " }],
