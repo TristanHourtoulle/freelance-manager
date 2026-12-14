@@ -253,6 +253,46 @@ describe("FilterCombobox", () => {
     ).toBeInTheDocument()
   })
 
+  it("renders a color swatch only on options that define one", () => {
+    const { container } = render(
+      <FilterCombobox
+        label="Filtres"
+        options={[
+          { id: "a", label: "Rouge", swatch: "#ef4444" },
+          { id: "b", label: "Sans couleur" },
+        ]}
+        selected={[]}
+        onChange={() => {}}
+      />,
+    )
+    openPopover()
+
+    const swatches = container.querySelectorAll(".filter-option-swatch")
+    expect(swatches).toHaveLength(1)
+    expect(swatches[0]).toHaveAttribute("aria-hidden", "true")
+    expect(swatches[0]).toHaveStyle({ background: "#ef4444" })
+  })
+
+  it("disables the trigger and the clear button and never opens when disabled", () => {
+    render(
+      <FilterCombobox
+        label="Filtres"
+        options={OPTIONS}
+        selected={["c1"]}
+        onChange={() => {}}
+        disabled
+      />,
+    )
+
+    const trigger = screen.getByRole("button", { name: /^Filtres/ })
+    expect(trigger).toBeDisabled()
+    expect(
+      screen.getByRole("button", { name: "Effacer les filtres Filtres" }),
+    ).toBeDisabled()
+    fireEvent.click(trigger)
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
+  })
+
   it("renders no native select", () => {
     const { container } = render(<Harness />)
     openPopover()
