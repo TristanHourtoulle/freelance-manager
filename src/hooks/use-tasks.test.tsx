@@ -1,12 +1,18 @@
 import { renderHook, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { useCreateTask, useTaskCounts, useTasks } from "./use-tasks"
+import {
+  useCreateTask,
+  useSetTaskLabels,
+  useTaskCounts,
+  useTasks,
+} from "./use-tasks"
 
-const { toastMock, apiGetMock, apiPostMock } = vi.hoisted(() => ({
+const { toastMock, apiGetMock, apiPostMock, apiPutMock } = vi.hoisted(() => ({
   toastMock: vi.fn(),
   apiGetMock: vi.fn(),
   apiPostMock: vi.fn(),
+  apiPutMock: vi.fn(),
 }))
 
 vi.mock("@/components/providers/toast-provider", () => ({
@@ -18,7 +24,12 @@ vi.mock("@/lib/api-client", async () => {
     await vi.importActual<typeof import("@/lib/api-client")>("@/lib/api-client")
   return {
     ...actual,
-    api: { get: apiGetMock, post: apiPostMock, patch: vi.fn() },
+    api: {
+      get: apiGetMock,
+      post: apiPostMock,
+      put: apiPutMock,
+      patch: vi.fn(),
+    },
   }
 })
 
@@ -122,6 +133,35 @@ describe("useTaskCounts", () => {
     expect(queryClient.getQueryCache().getAll()).toHaveLength(1)
   })
 
+  it("sends a deduped, sorted labelIds list and shares the cache entry", async () => {
+    const { queryClient, Wrapper } = createWrapper()
+    const first = renderHook(
+      () => useTaskCounts({ labelIds: ["l2", "l1", "l2"] }),
+      { wrapper: Wrapper },
+    )
+    await waitFor(() => expect(first.result.current.isSuccess).toBe(true))
+    const second = renderHook(() => useTaskCounts({ labelIds: ["l1", "l2"] }), {
+      wrapper: Wrapper,
+    })
+    await waitFor(() => expect(second.result.current.isSuccess).toBe(true))
+
+    expect(apiGetMock).toHaveBeenCalledTimes(1)
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/tasks?summary=status&labelIds=l1%2Cl2",
+    )
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(1)
+  })
+
+  it("omits labelIds when the list is empty", async () => {
+    const { Wrapper } = createWrapper()
+    const { result } = renderHook(() => useTaskCounts({ labelIds: [] }), {
+      wrapper: Wrapper,
+    })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+
+    expect(apiGetMock).toHaveBeenCalledWith("/api/tasks?summary=status")
+  })
+
   it("keeps the counts key under the tasks prefix for shared invalidation", async () => {
     const { queryClient, Wrapper } = createWrapper()
     const { result } = renderHook(() => useTaskCounts({ clientIds: ["c1"] }), {
@@ -213,6 +253,38 @@ describe("useTasks", () => {
     expect(url.searchParams.get("order")).toBe("asc")
   })
 
+  it("sends a deduped, sorted labelIds list and shares the cache entry", async () => {
+    const { queryClient, Wrapper } = createWrapper()
+    const first = renderHook(() => useTasks({ labelIds: ["l2", "l1", "l2"] }), {
+      wrapper: Wrapper,
+    })
+    await waitFor(() => expect(first.result.current.isSuccess).toBe(true))
+    const second = renderHook(() => useTasks({ labelIds: ["l1", "l2"] }), {
+      wrapper: Wrapper,
+    })
+    await waitFor(() => expect(second.result.current.isSuccess).toBe(true))
+
+    expect(apiGetMock).toHaveBeenCalledTimes(1)
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/tasks?labelIds=l1%2Cl2&limit=50",
+    )
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(1)
+  })
+
+  it("omits labelIds when the list is empty, sharing the unfiltered entry", async () => {
+    const { queryClient, Wrapper } = createWrapper()
+    const filtered = renderHook(() => useTasks({ labelIds: [] }), {
+      wrapper: Wrapper,
+    })
+    await waitFor(() => expect(filtered.result.current.isSuccess).toBe(true))
+    const bare = renderHook(() => useTasks(), { wrapper: Wrapper })
+    await waitFor(() => expect(bare.result.current.isSuccess).toBe(true))
+
+    expect(apiGetMock).toHaveBeenCalledTimes(1)
+    expect(apiGetMock).toHaveBeenCalledWith("/api/tasks?limit=50")
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(1)
+  })
+
   it("does not send order without sort", async () => {
     const { Wrapper } = createWrapper()
     const { result } = renderHook(() => useTasks({ order: "asc" }), {
@@ -290,6 +362,63 @@ describe("useTaskCounts placeholder", () => {
     expect(result.current.isPending).toBe(false)
     expect(result.current.isPlaceholderData).toBe(true)
     expect(result.current.data).toEqual(COUNTS)
+  })
+})
+
+describe("useSetTaskLabels", () => {
+  it("should PUT the full label set and invalidate tasks when it succeeds", async () => {
+    apiPutMock.mockResolvedValue({ id: "t1", labels: [] })
+    const { queryClient, Wrapper } = createWrapper()
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries")
+    const { result } = renderHook(() => useSetTaskLabels(), {
+      wrapper: Wrapper,
+    })
+
+    await result.current.mutateAsync({ id: "t1", labelIds: ["l1", "l2"] })
+
+    expect(apiPutMock).toHaveBeenCalledWith("/api/tasks/t1/labels", {
+      labelIds: ["l1", "l2"],
+    })
+    const keys = invalidate.mock.calls.map((c) => c[0]?.queryKey)
+    expect(keys).toEqual(expect.arrayContaining([["tasks"]]))
+    expect(toastMock).not.toHaveBeenCalled()
+  })
+
+  it("should send an empty list to remove every label", async () => {
+    apiPutMock.mockResolvedValue({ id: "t1", labels: [] })
+    const { Wrapper } = createWrapper()
+    const { result } = renderHook(() => useSetTaskLabels(), {
+      wrapper: Wrapper,
+    })
+
+    await result.current.mutateAsync({ id: "t1", labelIds: [] })
+
+    expect(apiPutMock).toHaveBeenCalledWith("/api/tasks/t1/labels", {
+      labelIds: [],
+    })
+  })
+
+  it("should toast and skip invalidation when the API rejects", async () => {
+    apiPutMock.mockRejectedValue(new Error("Étiquette introuvable"))
+    const { queryClient, Wrapper } = createWrapper()
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries")
+    const { result } = renderHook(() => useSetTaskLabels(), {
+      wrapper: Wrapper,
+    })
+
+    await expect(
+      result.current.mutateAsync({ id: "t1", labelIds: ["x"] }),
+    ).rejects.toThrow("Étiquette introuvable")
+
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "error",
+          title: "Étiquettes non enregistrées",
+        }),
+      ),
+    )
+    expect(invalidate).not.toHaveBeenCalled()
   })
 })
 

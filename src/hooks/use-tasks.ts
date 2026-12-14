@@ -14,6 +14,7 @@ import { useToast } from "@/components/providers/toast-provider"
 import type { PaginatedResponse } from "@/lib/schemas/pagination"
 import type { TaskCountsSummary } from "@/domain/tasks/counts"
 import type { TaskSourceFilter } from "@/domain/tasks/list-query"
+import type { TaskLabelDTO } from "@/domain/labels/types"
 import { useTriggerTaskSync } from "@/hooks/use-task-sync"
 
 export type { TaskCountsQuery, TaskCountsSummary } from "@/domain/tasks/counts"
@@ -42,6 +43,7 @@ export interface TaskDTO {
   billable: boolean
   nonBillableReason: NonBillableReason | null
   nonBillableNote: string | null
+  labels: TaskLabelDTO[]
 }
 
 export interface TaskBillabilityPayload {
@@ -63,6 +65,7 @@ export interface TaskFilters {
   billable?: boolean
   invoiced?: boolean
   source?: TaskSourceFilter[]
+  labelIds?: string[]
   sort?: "createdAt" | "estimate"
   order?: "asc" | "desc"
 }
@@ -75,6 +78,7 @@ export interface TaskCountsFilters {
   clientIds?: string[]
   projectIds?: string[]
   source?: TaskSourceFilter[]
+  labelIds?: string[]
 }
 
 const EMPTY_TASK_FILTERS: TaskFilters = {}
@@ -126,6 +130,7 @@ export function useTasks(
   const clientIds = normalizeIds(filters.clientIds)
   const projectIds = normalizeIds(filters.projectIds)
   const source = normalizeIds(filters.source)
+  const labelIds = normalizeIds(filters.labelIds)
   const status = normalizeStatus(filters.status)
   const sort = filters.sort
   const normalized = {
@@ -133,6 +138,7 @@ export function useTasks(
     ...(projectIds ? { projectIds } : {}),
     ...(status ? { status } : {}),
     ...(source ? { source } : {}),
+    ...(labelIds ? { labelIds } : {}),
     ...(filters.billable !== undefined ? { billable: filters.billable } : {}),
     ...(filters.invoiced !== undefined ? { invoiced: filters.invoiced } : {}),
     ...(sort ? { sort, order: filters.order ?? "desc" } : {}),
@@ -142,6 +148,7 @@ export function useTasks(
   if (projectIds) baseQs.set("projectIds", projectIds.join(","))
   if (status) baseQs.set("status", status.join(","))
   if (source) baseQs.set("source", source.join(","))
+  if (labelIds) baseQs.set("labelIds", labelIds.join(","))
   if (filters.billable !== undefined)
     baseQs.set("billable", String(filters.billable))
   if (filters.invoiced !== undefined)
@@ -194,15 +201,18 @@ export function useTaskCounts(
   const clientIds = normalizeIds(filters.clientIds)
   const projectIds = normalizeIds(filters.projectIds)
   const source = normalizeIds(filters.source)
+  const labelIds = normalizeIds(filters.labelIds)
   const normalized: TaskCountsFilters = {
     ...(clientIds ? { clientIds } : {}),
     ...(projectIds ? { projectIds } : {}),
     ...(source ? { source } : {}),
+    ...(labelIds ? { labelIds } : {}),
   }
   const qs = new URLSearchParams({ summary: "status" })
   if (clientIds) qs.set("clientIds", clientIds.join(","))
   if (projectIds) qs.set("projectIds", projectIds.join(","))
   if (source) qs.set("source", source.join(","))
+  if (labelIds) qs.set("labelIds", labelIds.join(","))
   return useQuery({
     enabled,
     queryKey: qk.tasks.counts(normalized),
@@ -327,6 +337,34 @@ export interface CreateTaskPayload {
   status?: "BACKLOG" | "IN_PROGRESS" | "PENDING_INVOICE"
   estimateDays?: number | null
   billable?: boolean
+  labelIds?: string[]
+}
+
+/**
+ * Replace the full label set of one task (`[]` removes them all).
+ *
+ * Works for every task source. Invalidates the task lists and counts only;
+ * success is visible in the UI so there is no success toast.
+ */
+export function useSetTaskLabels() {
+  const qc = useQueryClient()
+  const { toast } = useToast()
+  return useMutation({
+    mutationFn: ({ id, labelIds }: { id: string; labelIds: string[] }) =>
+      api.put<TaskDTO>(`/api/tasks/${id}/labels`, { labelIds }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.tasks.all() })
+      // Label task counts change with the task's label set.
+      qc.invalidateQueries({ queryKey: qk.labels() })
+    },
+    onError: (e) => {
+      toast({
+        variant: "error",
+        title: "Étiquettes non enregistrées",
+        description: e instanceof Error ? e.message : String(e),
+      })
+    },
+  })
 }
 
 /**
