@@ -12,7 +12,8 @@ import { api } from "@/lib/api-client"
 import { qk, STALE_TIME } from "@/hooks/query-keys"
 import { useToast } from "@/components/providers/toast-provider"
 import type { PaginatedResponse } from "@/lib/schemas/pagination"
-import type { TaskCountsQuery, TaskCountsSummary } from "@/domain/tasks/counts"
+import type { TaskCountsSummary } from "@/domain/tasks/counts"
+import type { TaskSourceFilter } from "@/domain/tasks/list-query"
 import { useTriggerTaskSync } from "@/hooks/use-task-sync"
 
 export type { TaskCountsQuery, TaskCountsSummary } from "@/domain/tasks/counts"
@@ -49,11 +50,31 @@ export interface TaskBillabilityPayload {
   nonBillableNote: string | null
 }
 
-interface TaskFilters {
+/**
+ * Filters accepted by {@link useTasks}. `status` takes one status or a list;
+ * `source` narrows by task origin; `sort` / `order` follow the API contract
+ * (`order` is only sent alongside `sort`); `invoiced` splits billed from
+ * unbilled tasks.
+ */
+export interface TaskFilters {
   clientIds?: string[]
   projectIds?: string[]
-  status?: string
+  status?: string | string[]
   billable?: boolean
+  invoiced?: boolean
+  source?: TaskSourceFilter[]
+  sort?: "createdAt" | "estimate"
+  order?: "asc" | "desc"
+}
+
+/**
+ * Filters accepted by {@link useTaskCounts}: the client / project / source
+ * narrowing the counts endpoint understands.
+ */
+export interface TaskCountsFilters {
+  clientIds?: string[]
+  projectIds?: string[]
+  source?: TaskSourceFilter[]
 }
 
 const EMPTY_TASK_FILTERS: TaskFilters = {}
@@ -64,9 +85,19 @@ interface UseTasksOptions {
 
 const DEFAULT_TASK_OPTIONS: UseTasksOptions = {}
 
-function normalizeIds(ids: string[] | undefined): string[] | undefined {
+function normalizeIds<T extends string>(
+  ids: readonly T[] | undefined,
+): T[] | undefined {
   if (!ids || ids.length === 0) return undefined
   return [...new Set(ids)].sort()
+}
+
+function normalizeStatus(
+  status: string | string[] | undefined,
+): string[] | undefined {
+  if (status === undefined) return undefined
+  const list = typeof status === "string" ? status.split(",") : status
+  return normalizeIds(list.map((s) => s.trim()).filter((s) => s.length > 0))
 }
 
 /**
@@ -81,7 +112,11 @@ function normalizeIds(ids: string[] | undefined): string[] | undefined {
  * placeholder data (`isPlaceholderData` flips true) so the list never
  * collapses to a skeleton on refetch.
  *
- * @param filters - Optional client / project / status / billable narrowing.
+ * `status` and `source` lists are deduped and sorted the same way, and
+ * `order` is dropped when no `sort` is given.
+ *
+ * @param filters - Optional client / project / status / source / billable /
+ *   invoiced narrowing and sort.
  * @param options - `enabled` (default `true`) gates the network request.
  */
 export function useTasks(
@@ -90,18 +125,31 @@ export function useTasks(
 ) {
   const clientIds = normalizeIds(filters.clientIds)
   const projectIds = normalizeIds(filters.projectIds)
-  const normalized: TaskFilters = {
+  const source = normalizeIds(filters.source)
+  const status = normalizeStatus(filters.status)
+  const sort = filters.sort
+  const normalized = {
     ...(clientIds ? { clientIds } : {}),
     ...(projectIds ? { projectIds } : {}),
-    ...(filters.status ? { status: filters.status } : {}),
+    ...(status ? { status } : {}),
+    ...(source ? { source } : {}),
     ...(filters.billable !== undefined ? { billable: filters.billable } : {}),
+    ...(filters.invoiced !== undefined ? { invoiced: filters.invoiced } : {}),
+    ...(sort ? { sort, order: filters.order ?? "desc" } : {}),
   }
   const baseQs = new URLSearchParams()
   if (clientIds) baseQs.set("clientIds", clientIds.join(","))
   if (projectIds) baseQs.set("projectIds", projectIds.join(","))
-  if (normalized.status) baseQs.set("status", normalized.status)
-  if (normalized.billable !== undefined)
-    baseQs.set("billable", String(normalized.billable))
+  if (status) baseQs.set("status", status.join(","))
+  if (source) baseQs.set("source", source.join(","))
+  if (filters.billable !== undefined)
+    baseQs.set("billable", String(filters.billable))
+  if (filters.invoiced !== undefined)
+    baseQs.set("invoiced", String(filters.invoiced))
+  if (sort) {
+    baseQs.set("sort", sort)
+    baseQs.set("order", filters.order ?? "desc")
+  }
   baseQs.set("limit", "50")
   return useInfiniteQuery({
     enabled,
@@ -119,7 +167,7 @@ export function useTasks(
   })
 }
 
-const EMPTY_COUNT_FILTERS: TaskCountsQuery = {}
+const EMPTY_COUNT_FILTERS: TaskCountsFilters = {}
 
 /**
  * Uncapped Tasks-page chip counts, computed server-side.
@@ -140,18 +188,21 @@ const EMPTY_COUNT_FILTERS: TaskCountsQuery = {}
  * @returns A query resolving to {@link TaskCountsSummary}.
  */
 export function useTaskCounts(
-  filters: TaskCountsQuery = EMPTY_COUNT_FILTERS,
+  filters: TaskCountsFilters = EMPTY_COUNT_FILTERS,
   { enabled = true }: UseTasksOptions = DEFAULT_TASK_OPTIONS,
 ) {
   const clientIds = normalizeIds(filters.clientIds)
   const projectIds = normalizeIds(filters.projectIds)
-  const normalized: TaskCountsQuery = {
+  const source = normalizeIds(filters.source)
+  const normalized: TaskCountsFilters = {
     ...(clientIds ? { clientIds } : {}),
     ...(projectIds ? { projectIds } : {}),
+    ...(source ? { source } : {}),
   }
   const qs = new URLSearchParams({ summary: "status" })
   if (clientIds) qs.set("clientIds", clientIds.join(","))
   if (projectIds) qs.set("projectIds", projectIds.join(","))
+  if (source) qs.set("source", source.join(","))
   return useQuery({
     enabled,
     queryKey: qk.tasks.counts(normalized),

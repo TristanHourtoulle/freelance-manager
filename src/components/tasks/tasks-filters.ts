@@ -1,0 +1,168 @@
+/** Task origins that can narrow the Tasks page. */
+export type TaskSourceId = "LINEAR" | "REGIE" | "MANUAL"
+
+/** Sortable columns of the Tasks page. */
+export type TaskSortId = "createdAt" | "estimate"
+
+/** Sort direction. */
+export type TaskSortOrder = "asc" | "desc"
+
+/** Status chips of the Tasks page (`invoiced` is the mobile-only chip). */
+export type TaskStatusChipId =
+  | "all"
+  | "pending"
+  | "done"
+  | "in_progress"
+  | "non_billable"
+  | "invoiced"
+
+/** Task statuses the API accepts in its `status` list. */
+export type TaskApiStatus = "PENDING_INVOICE" | "DONE" | "IN_PROGRESS"
+
+/** Filters carried by the Tasks page query string (besides client/project). */
+export interface TasksUrlFilters {
+  status: TaskStatusChipId
+  sources: TaskSourceId[]
+  sort: TaskSortId | null
+  order: TaskSortOrder
+}
+
+/** API params a status chip stands for. */
+export interface TaskChipApiParams {
+  status?: TaskApiStatus[]
+  billable?: boolean
+  invoiced?: boolean
+}
+
+/** Minimal reader satisfied by `URLSearchParams` and Next's search params. */
+export interface SearchParamsReader {
+  get(name: string): string | null
+}
+
+/** Chip the Tasks page opens on: ready-to-bill tasks. */
+export const DEFAULT_TASK_STATUS_CHIP: TaskStatusChipId = "pending"
+
+/** Sort direction used when none is given. */
+export const DEFAULT_TASK_SORT_ORDER: TaskSortOrder = "desc"
+
+/** Every source, in canonical order (also the serialization order). */
+export const TASK_SOURCE_IDS: readonly TaskSourceId[] = [
+  "LINEAR",
+  "REGIE",
+  "MANUAL",
+]
+
+const STATUS_CHIP_IDS: readonly TaskStatusChipId[] = [
+  "all",
+  "pending",
+  "done",
+  "in_progress",
+  "non_billable",
+  "invoiced",
+]
+
+const SORT_IDS: readonly TaskSortId[] = ["createdAt", "estimate"]
+
+const WORKING_STATUSES: readonly TaskApiStatus[] = [
+  "PENDING_INVOICE",
+  "DONE",
+  "IN_PROGRESS",
+]
+
+function isStatusChip(value: string | null): value is TaskStatusChipId {
+  return STATUS_CHIP_IDS.some((id) => id === value)
+}
+
+function isSortId(value: string | null): value is TaskSortId {
+  return SORT_IDS.some((id) => id === value)
+}
+
+function isSortOrder(value: string | null): value is TaskSortOrder {
+  return value === "asc" || value === "desc"
+}
+
+/**
+ * Dedupes a source list and puts it in canonical order, so equivalent
+ * selections always serialize (and cache) identically.
+ *
+ * @param sources - Any list of source ids, possibly with duplicates.
+ * @returns The distinct sources in canonical order.
+ */
+export function normalizeSources(
+  sources: readonly TaskSourceId[],
+): TaskSourceId[] {
+  return TASK_SOURCE_IDS.filter((id) => sources.includes(id))
+}
+
+/**
+ * Reads the Tasks page filters from the query string. Invalid or unknown
+ * values silently fall back to their defaults; this never throws.
+ *
+ * @param search - The current search params (`status`, `source`, `sort`, `order`).
+ * @returns The parsed filters, with defaults filled in.
+ */
+export function parseTasksFilters(search: SearchParamsReader): TasksUrlFilters {
+  const rawStatus = search.get("status")
+  const rawSort = search.get("sort")
+  const rawOrder = search.get("order")
+  const rawSources = (search.get("source") ?? "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part): part is TaskSourceId =>
+      TASK_SOURCE_IDS.some((id) => id === part),
+    )
+  const sort = isSortId(rawSort) ? rawSort : null
+  return {
+    status: isStatusChip(rawStatus) ? rawStatus : DEFAULT_TASK_STATUS_CHIP,
+    sources: normalizeSources(rawSources),
+    sort,
+    order:
+      sort && isSortOrder(rawOrder) ? rawOrder : DEFAULT_TASK_SORT_ORDER,
+  }
+}
+
+/**
+ * Writes the Tasks page filters as query params. Defaults are omitted so the
+ * default URL stays clean; `order` is only written alongside a `sort`.
+ *
+ * @param filters - The filters to write.
+ * @returns A new `URLSearchParams` holding only the non-default values.
+ */
+export function serializeTasksFilters(
+  filters: TasksUrlFilters,
+): URLSearchParams {
+  const params = new URLSearchParams()
+  if (filters.status !== DEFAULT_TASK_STATUS_CHIP)
+    params.set("status", filters.status)
+  const sources = normalizeSources(filters.sources)
+  if (sources.length > 0) params.set("source", sources.join(","))
+  if (filters.sort) {
+    params.set("sort", filters.sort)
+    if (filters.order !== DEFAULT_TASK_SORT_ORDER)
+      params.set("order", filters.order)
+  }
+  return params
+}
+
+/**
+ * Maps a status chip to the API params that implement it.
+ *
+ * @param chip - The selected status chip.
+ * @returns The `status` / `billable` / `invoiced` params to send to the API.
+ */
+export function statusChipToApi(chip: TaskStatusChipId): TaskChipApiParams {
+  switch (chip) {
+    case "pending":
+      return { status: ["PENDING_INVOICE"] }
+    case "done":
+      return { status: ["DONE"] }
+    case "in_progress":
+      return { status: ["IN_PROGRESS"] }
+    case "non_billable":
+      return { status: [...WORKING_STATUSES], billable: false }
+    case "invoiced":
+      return { invoiced: true }
+    case "all":
+      return { status: [...WORKING_STATUSES] }
+  }
+}

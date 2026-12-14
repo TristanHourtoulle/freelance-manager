@@ -6,6 +6,7 @@ const jsdomOnlyTsFiles = [
   "src/components/cmdk/use-command-palette.test.ts",
   "src/components/cmdk/use-command-search.test.ts",
   "src/components/tasks/use-tasks-selection.test.ts",
+  "src/components/tasks/use-tasks-filters.test.ts",
   "src/features/quotes/use-quote-form.test.ts",
 ]
 

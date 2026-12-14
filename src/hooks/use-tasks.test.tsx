@@ -102,6 +102,26 @@ describe("useTaskCounts", () => {
     expect(queryClient.getQueryCache().getAll()).toHaveLength(1)
   })
 
+  it("sends a deduped, sorted source list and shares the cache entry", async () => {
+    const { queryClient, Wrapper } = createWrapper()
+    const first = renderHook(
+      () => useTaskCounts({ source: ["REGIE", "LINEAR", "REGIE"] }),
+      { wrapper: Wrapper },
+    )
+    await waitFor(() => expect(first.result.current.isSuccess).toBe(true))
+    const second = renderHook(
+      () => useTaskCounts({ source: ["LINEAR", "REGIE"] }),
+      { wrapper: Wrapper },
+    )
+    await waitFor(() => expect(second.result.current.isSuccess).toBe(true))
+
+    expect(apiGetMock).toHaveBeenCalledTimes(1)
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/tasks?summary=status&source=LINEAR%2CREGIE",
+    )
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(1)
+  })
+
   it("keeps the counts key under the tasks prefix for shared invalidation", async () => {
     const { queryClient, Wrapper } = createWrapper()
     const { result } = renderHook(() => useTaskCounts({ clientIds: ["c1"] }), {
@@ -165,6 +185,67 @@ describe("useTasks", () => {
 
     expect(apiGetMock).toHaveBeenCalledTimes(1)
     expect(apiGetMock).toHaveBeenCalledWith("/api/tasks?limit=50")
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(1)
+  })
+
+  it("sends source, status list, invoiced, sort and order only when set", async () => {
+    const { Wrapper } = createWrapper()
+    const { result } = renderHook(
+      () =>
+        useTasks({
+          source: ["REGIE", "LINEAR"],
+          status: ["DONE", "PENDING_INVOICE"],
+          invoiced: false,
+          billable: false,
+          sort: "estimate",
+          order: "asc",
+        }),
+      { wrapper: Wrapper },
+    )
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+
+    const url = new URL(String(apiGetMock.mock.calls[0]?.[0]), "http://x")
+    expect(url.searchParams.get("source")).toBe("LINEAR,REGIE")
+    expect(url.searchParams.get("status")).toBe("DONE,PENDING_INVOICE")
+    expect(url.searchParams.get("invoiced")).toBe("false")
+    expect(url.searchParams.get("billable")).toBe("false")
+    expect(url.searchParams.get("sort")).toBe("estimate")
+    expect(url.searchParams.get("order")).toBe("asc")
+  })
+
+  it("does not send order without sort", async () => {
+    const { Wrapper } = createWrapper()
+    const { result } = renderHook(() => useTasks({ order: "asc" }), {
+      wrapper: Wrapper,
+    })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+
+    expect(apiGetMock).toHaveBeenCalledWith("/api/tasks?limit=50")
+  })
+
+  it("shares one cache entry between equivalent source and status selections", async () => {
+    const { queryClient, Wrapper } = createWrapper()
+    const first = renderHook(
+      () =>
+        useTasks({
+          source: ["MANUAL", "LINEAR"],
+          status: ["DONE", "IN_PROGRESS"],
+        }),
+      { wrapper: Wrapper },
+    )
+    await waitFor(() => expect(first.result.current.isSuccess).toBe(true))
+
+    const second = renderHook(
+      () =>
+        useTasks({
+          source: ["LINEAR", "MANUAL", "LINEAR"],
+          status: "IN_PROGRESS,DONE",
+        }),
+      { wrapper: Wrapper },
+    )
+    await waitFor(() => expect(second.result.current.isSuccess).toBe(true))
+
+    expect(apiGetMock).toHaveBeenCalledTimes(1)
     expect(queryClient.getQueryCache().getAll()).toHaveLength(1)
   })
 
