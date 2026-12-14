@@ -12,6 +12,8 @@ import { LabelChip } from "./label-chip"
 export const LABEL_PICKER_EMPTY_TEXT =
   "Aucune étiquette. Crée-en dans les Réglages."
 export const LABEL_PICKER_LOADING_TEXT = "Chargement…"
+export const LABEL_PICKER_ERROR_TEXT =
+  "Impossible de charger les étiquettes. Réessaie plus tard."
 
 /**
  * Props of the {@link LabelPicker} component.
@@ -37,7 +39,7 @@ export function LabelPicker({
   onChange,
   disabled = false,
 }: LabelPickerProps) {
-  const { data, isLoading } = useLabels()
+  const { data, isLoading, isError } = useLabels()
   const labels = useMemo<readonly LabelDTO[]>(() => data ?? [], [data])
 
   const options = useMemo<FilterComboboxOption[]>(
@@ -51,9 +53,11 @@ export function LabelPicker({
 
   const emptyLabel = isLoading
     ? LABEL_PICKER_LOADING_TEXT
-    : labels.length === 0
-      ? LABEL_PICKER_EMPTY_TEXT
-      : "Aucun résultat"
+    : isError && labels.length === 0
+      ? LABEL_PICKER_ERROR_TEXT
+      : labels.length === 0
+        ? LABEL_PICKER_EMPTY_TEXT
+        : "Aucun résultat"
 
   return (
     <div className="label-picker">

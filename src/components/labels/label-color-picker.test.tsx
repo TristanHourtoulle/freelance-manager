@@ -52,6 +52,18 @@ describe("LabelColorPicker", () => {
     expect(screen.getByRole("radio", { name: LABEL_COLORS[0] })).toBeChecked()
   })
 
+  it("should move the selection with ArrowDown and ArrowUp", () => {
+    render(<Harness initial={LABEL_COLORS[0]} />)
+    fireEvent.keyDown(screen.getByRole("radio", { name: LABEL_COLORS[0] }), {
+      key: "ArrowDown",
+    })
+    expect(screen.getByRole("radio", { name: LABEL_COLORS[1] })).toBeChecked()
+    fireEvent.keyDown(screen.getByRole("radio", { name: LABEL_COLORS[1] }), {
+      key: "ArrowUp",
+    })
+    expect(screen.getByRole("radio", { name: LABEL_COLORS[0] })).toBeChecked()
+  })
+
   it("should use a roving tabindex on the checked swatch only", () => {
     render(<Harness initial={LABEL_COLORS[1]} />)
     const radios = screen.getAllByRole("radio")

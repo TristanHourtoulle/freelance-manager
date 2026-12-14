@@ -2162,7 +2162,7 @@ textarea {
 .label-chip-remove:hover,
 .label-chip-remove:focus-visible {
   opacity: 1;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--bg-hover);
 }
 .label-chip-list,
 .label-picker-selected {

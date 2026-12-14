@@ -142,6 +142,20 @@ describe("LabelPicker", () => {
     expect(screen.getByText("Chargement…")).toBeInTheDocument()
   })
 
+  it("should show a distinct error message when loading labels fails", async () => {
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(new Response("{}", { status: 500 })),
+    )
+    renderPicker({ labels: null })
+    openPopover()
+    expect(
+      await screen.findByText(
+        "Impossible de charger les étiquettes. Réessaie plus tard.",
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Aucune étiquette/)).not.toBeInTheDocument()
+  })
+
   it("should not open nor allow removal when disabled", () => {
     renderPicker({ initial: ["l1"], disabled: true })
     const trigger = screen.getByRole("button", { name: /^Étiquettes/ })
