@@ -88,29 +88,46 @@ export function TasksFilterBar({
 
   return (
     <div
-      className="row gap-12"
       style={{
         marginBottom: 14,
-        justifyContent: "space-between",
-        flexWrap: "wrap",
+        display: "flex",
+        flexDirection: "column",
+        gap: 12,
       }}
     >
-      <div style={{ position: "relative", flex: 1, maxWidth: 320 }}>
-        <Icon
-          name="search"
-          size={14}
-          className="muted"
-          style={{ position: "absolute", left: 12, top: 10 }}
-        />
-        <input
-          className="input"
-          style={{ paddingLeft: 34 }}
-          placeholder="Rechercher par ID ou titre…"
-          value={searchTerm}
-          onChange={(e) => onSearchTermChange(e.target.value)}
-        />
+      {/* Row 1 keeps a fixed height so the reset button never shifts row 2. */}
+      <div
+        className="row gap-12"
+        data-testid="tasks-filter-row-search"
+        style={{ minHeight: 36 }}
+      >
+        <div style={{ position: "relative", flex: "0 0 320px", width: 320 }}>
+          <Icon
+            name="search"
+            size={14}
+            className="muted"
+            style={{ position: "absolute", left: 12, top: 10 }}
+          />
+          <input
+            className="input"
+            style={{ paddingLeft: 34 }}
+            placeholder="Rechercher par ID ou titre…"
+            value={searchTerm}
+            onChange={(e) => onSearchTermChange(e.target.value)}
+          />
+        </div>
+        {hasActiveFilters && (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onReset}>
+            <Icon name="x" size={12} />
+            Réinitialiser les filtres
+          </button>
+        )}
       </div>
-      <div className="row gap-12" style={{ flexWrap: "wrap" }}>
+      <div
+        className="row gap-12"
+        data-testid="tasks-filter-row-controls"
+        style={{ flexWrap: "wrap" }}
+      >
         <SegmentedControl<TaskStatusChipId>
           options={[
             { id: "all", label: "Tout", count: counts?.all },
@@ -156,12 +173,6 @@ export function TasksFilterBar({
           projectIds={projectIds}
           onSelectionChange={onSelectionChange}
         />
-        {hasActiveFilters && (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onReset}>
-            <Icon name="x" size={12} />
-            Réinitialiser les filtres
-          </button>
-        )}
       </div>
     </div>
   )

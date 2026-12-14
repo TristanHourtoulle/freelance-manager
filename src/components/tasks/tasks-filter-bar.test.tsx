@@ -59,6 +59,62 @@ describe("TasksFilterBar reset button", () => {
 
     expect(props.onReset).toHaveBeenCalledTimes(1)
   })
+
+  it("should place the reset button next to the search in the first row when a filter is active", () => {
+    renderBar({ hasActiveFilters: true })
+
+    const searchRow = screen.getByTestId("tasks-filter-row-search")
+    expect(
+      within(searchRow).getByPlaceholderText("Rechercher par ID ou titre…"),
+    ).toBeInTheDocument()
+    expect(
+      within(searchRow).getByRole("button", {
+        name: "Réinitialiser les filtres",
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it("should keep the controls in the second row whether or not a filter is active", () => {
+    for (const hasActiveFilters of [false, true]) {
+      const { unmount } = render(
+        <TasksFilterBar
+          searchTerm=""
+          onSearchTermChange={vi.fn()}
+          statusFilter="pending"
+          onStatusFilterChange={vi.fn()}
+          sources={[]}
+          onSourcesChange={vi.fn()}
+          sort={null}
+          order="desc"
+          onSortChange={vi.fn()}
+          counts={undefined}
+          clients={[]}
+          projects={[]}
+          clientIds={[]}
+          projectIds={[]}
+          onSelectionChange={vi.fn()}
+          hasActiveFilters={hasActiveFilters}
+          onReset={vi.fn()}
+        />,
+      )
+      const controls = screen.getByTestId("tasks-filter-row-controls")
+      expect(
+        within(controls).getByRole("group", { name: "Filtrer par statut" }),
+      ).toBeInTheDocument()
+      expect(
+        within(controls).getByRole("group", { name: "Filtrer par source" }),
+      ).toBeInTheDocument()
+      expect(
+        within(controls).getByRole("button", { name: /^Trier/ }),
+      ).toBeInTheDocument()
+      expect(
+        within(controls).queryByRole("button", {
+          name: "Réinitialiser les filtres",
+        }),
+      ).not.toBeInTheDocument()
+      unmount()
+    }
+  })
 })
 
 describe("TasksFilterBar", () => {
