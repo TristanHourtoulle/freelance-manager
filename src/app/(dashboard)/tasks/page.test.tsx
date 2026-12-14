@@ -98,6 +98,17 @@ vi.mock("@/hooks/use-is-mobile", () => ({
   useIsMobile: () => false,
 }))
 
+vi.mock("@/components/tasks/create-task-dialog", () => ({
+  CreateTaskDialog: (props: { open: boolean; defaultProjectId?: string }) =>
+    props.open ? (
+      <div
+        role="dialog"
+        aria-label="Nouvelle tâche"
+        data-default-project={props.defaultProjectId ?? ""}
+      />
+    ) : null,
+}))
+
 function buildTask(overrides: Partial<TaskDTO> = {}): TaskDTO {
   return {
     id: "task-1",
@@ -463,6 +474,49 @@ describe("DesktopTasksPage", () => {
       screen.queryByText("Implementer le dashboard"),
     ).not.toBeInTheDocument()
     expect(screen.getByText("Aucun résultat")).toBeInTheDocument()
+  })
+
+  it("should open the create task dialog when clicking Nouvelle tâche", () => {
+    mockTasks({ data: [buildTask()] })
+
+    render(<DesktopTasksPage />)
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Nouvelle tâche" }))
+
+    expect(
+      screen.getByRole("dialog", { name: "Nouvelle tâche" }),
+    ).toHaveAttribute("data-default-project", "")
+  })
+
+  it("should pass the filtered project as default when exactly one project is selected", () => {
+    mockTasks({ data: [buildTask()] })
+    searchParamsMock.mockImplementation((key) =>
+      key === "projectIds" ? "project-1" : null,
+    )
+
+    render(<DesktopTasksPage />)
+    fireEvent.click(screen.getByRole("button", { name: "Nouvelle tâche" }))
+
+    expect(screen.getByRole("dialog")).toHaveAttribute(
+      "data-default-project",
+      "project-1",
+    )
+  })
+
+  it("should pass no default project when several projects are selected", () => {
+    mockTasks({ data: [buildTask()] })
+    searchParamsMock.mockImplementation((key) =>
+      key === "projectIds" ? "project-1,project-2" : null,
+    )
+
+    render(<DesktopTasksPage />)
+    fireEvent.click(screen.getByRole("button", { name: "Nouvelle tâche" }))
+
+    expect(screen.getByRole("dialog")).toHaveAttribute(
+      "data-default-project",
+      "",
+    )
   })
 
   it("no longer renders the Dev/Suivi mode toggle", () => {

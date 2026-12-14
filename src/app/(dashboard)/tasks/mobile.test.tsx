@@ -71,6 +71,17 @@ vi.mock("@/components/suivi/suivi-view", () => ({
   SuiviView: () => null,
 }))
 
+vi.mock("@/components/tasks/create-task-dialog", () => ({
+  CreateTaskDialog: (props: { open: boolean; defaultProjectId?: string }) =>
+    props.open ? (
+      <div
+        role="dialog"
+        aria-label="Nouvelle tâche"
+        data-default-project={props.defaultProjectId ?? ""}
+      />
+    ) : null,
+}))
+
 function buildTask(overrides: Partial<TaskDTO> = {}): TaskDTO {
   return {
     id: "task-1",
@@ -397,5 +408,35 @@ describe("MobileTasksPage default scope", () => {
       screen.getByRole("button", { name: "Réinitialiser le filtre" }),
     )
     expect(screen.getByText("Implementer le dashboard")).toBeInTheDocument()
+  })
+})
+
+describe("MobileTasksPage new task", () => {
+  beforeEach(() => {
+    useTasksMock.mockReset()
+    useTaskCountsMock.mockReset()
+    mockTasks([buildTask()])
+  })
+
+  it("should open the create task dialog when tapping the topbar button", () => {
+    render(<MobileTasksPage />)
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Nouvelle tâche" }))
+
+    expect(
+      screen.getByRole("dialog", { name: "Nouvelle tâche" }),
+    ).toHaveAttribute("data-default-project", "")
+  })
+
+  it("should keep the button reachable when tasks are selected", () => {
+    render(<MobileTasksPage />)
+
+    fireEvent.click(screen.getByText("Implementer le dashboard"))
+
+    expect(screen.getByText("1 task")).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "Nouvelle tâche" }),
+    ).toBeInTheDocument()
   })
 })

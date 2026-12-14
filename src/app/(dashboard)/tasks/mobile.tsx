@@ -22,6 +22,7 @@ import {
   NON_BILLABLE_REASON_LABELS,
 } from "@/domain/tasks/billability"
 import { SegmentedControl } from "@/components/ui/segmented-control"
+import { CreateTaskDialog } from "@/components/tasks/create-task-dialog"
 import { NonBillableDialog } from "@/components/tasks/non-billable-dialog"
 import { useToast } from "@/components/providers/toast-provider"
 import { TaskIdLink } from "@/components/ui/task-id-link"
@@ -55,6 +56,7 @@ export function MobileTasksPage() {
   const [filter, setFilter] = useState<Filter>(DEFAULT_STATUS_FILTER)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [billabilityDialogOpen, setBillabilityDialogOpen] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
   const bulkBillability = useBulkSetTaskBillability()
 
   const filtered = useMemo(() => {
@@ -156,17 +158,27 @@ export function MobileTasksPage() {
       <MobileTopbar
         title="Tasks"
         action={
-          <button
-            type="button"
-            className={"m-topbar-action " + (isSyncing ? "" : "primary")}
-            onClick={handleSync}
-            disabled={isSyncing}
-            aria-label={
-              isSyncing ? syncProgress.buttonLabel : "Synchroniser Linear"
-            }
-          >
-            <Icon name="sync" size={15} className={isSyncing ? "spin" : ""} />
-          </button>
+          <>
+            <button
+              type="button"
+              className="m-topbar-action"
+              onClick={handleSync}
+              disabled={isSyncing}
+              aria-label={
+                isSyncing ? syncProgress.buttonLabel : "Synchroniser Linear"
+              }
+            >
+              <Icon name="sync" size={15} className={isSyncing ? "spin" : ""} />
+            </button>
+            <button
+              type="button"
+              className="m-topbar-action primary"
+              onClick={() => setCreateOpen(true)}
+              aria-label="Nouvelle tâche"
+            >
+              <Icon name="plus" size={16} />
+            </button>
+          </>
         }
       />
 
@@ -459,6 +471,8 @@ export function MobileTasksPage() {
           )}
         </div>
       )}
+
+      <CreateTaskDialog open={createOpen} onOpenChange={setCreateOpen} />
 
       <NonBillableDialog
         open={billabilityDialogOpen}
