@@ -27,6 +27,7 @@ import { TasksSelectionFilter } from "@/components/tasks/tasks-selection-filter"
 import { useTasksFilters } from "@/components/tasks/use-tasks-filters"
 import {
   DEFAULT_TASK_STATUS_CHIP,
+  hasActiveTaskFilters,
   TASK_SOURCE_CHIP_OPTIONS,
   sourceToChipValue,
   statusChipToApi,
@@ -279,6 +280,23 @@ export function MobileTasksPage() {
               projectIds={projectIds}
               onSelectionChange={setSelection}
             />
+            {hasActiveTaskFilters({
+              searchTerm: "",
+              status: filter,
+              sources,
+              clientIds,
+              projectIds,
+              sort,
+            }) && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={resetFilters}
+              >
+                <Icon name="x" size={12} />
+                Réinitialiser les filtres
+              </button>
+            )}
           </div>
 
           {unestimatedCount > 0 && (

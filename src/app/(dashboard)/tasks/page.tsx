@@ -41,6 +41,7 @@ import { TasksLoadingSkeleton } from "@/components/tasks/tasks-loading-skeleton"
 import { TasksFilterBar } from "@/components/tasks/tasks-filter-bar"
 import {
   DEFAULT_TASK_STATUS_CHIP,
+  hasActiveTaskFilters,
   statusChipToApi,
 } from "@/components/tasks/tasks-filters"
 import { useTasksFilters } from "@/components/tasks/use-tasks-filters"
@@ -376,6 +377,15 @@ export function DesktopTasksPage() {
         clientIds={clientIds}
         projectIds={projectIds}
         onSelectionChange={setSelection}
+        hasActiveFilters={hasActiveTaskFilters({
+          searchTerm,
+          status: statusFilter,
+          sources,
+          clientIds,
+          projectIds,
+          sort,
+        })}
+        onReset={resetFilters}
       />
 
       <div

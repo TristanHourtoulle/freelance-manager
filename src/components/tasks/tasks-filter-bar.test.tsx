@@ -26,6 +26,8 @@ function renderBar(overrides: Partial<TasksFilterBarProps> = {}) {
     clientIds: [],
     projectIds: [],
     onSelectionChange: vi.fn(),
+    hasActiveFilters: false,
+    onReset: vi.fn(),
     ...overrides,
   }
   render(<TasksFilterBar {...props} />)
@@ -38,6 +40,26 @@ function sourceButton(name: string) {
     screen.getByRole("group", { name: "Filtrer par source" }),
   ).getByRole("button", { name })
 }
+
+describe("TasksFilterBar reset button", () => {
+  it("should hide the reset button when no filter is active", () => {
+    renderBar({ hasActiveFilters: false })
+
+    expect(
+      screen.queryByRole("button", { name: "Réinitialiser les filtres" }),
+    ).not.toBeInTheDocument()
+  })
+
+  it("should call onReset when the reset button is clicked", () => {
+    const props = renderBar({ hasActiveFilters: true })
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Réinitialiser les filtres" }),
+    )
+
+    expect(props.onReset).toHaveBeenCalledTimes(1)
+  })
+})
 
 describe("TasksFilterBar", () => {
   it("should render the four source options with Tout selected when no source is set", () => {

@@ -175,6 +175,33 @@ export function serializeTasksFilters(
   return params
 }
 
+/** Everything on the Tasks page that can narrow or reorder the list. */
+export interface TaskFilterActivity {
+  searchTerm: string
+  status: TaskStatusChipId
+  sources: readonly TaskSourceId[]
+  clientIds: readonly string[]
+  projectIds: readonly string[]
+  sort: TaskSortId | null
+}
+
+/**
+ * Tells whether any filter or sort differs from the page's pristine state.
+ *
+ * @param activity - Current search text, status chip, sources, client and project selection, and sort.
+ * @returns True when at least one of them is active; whitespace-only search and the default status chip do not count.
+ */
+export function hasActiveTaskFilters(activity: TaskFilterActivity): boolean {
+  return (
+    activity.searchTerm.trim() !== "" ||
+    activity.status !== DEFAULT_TASK_STATUS_CHIP ||
+    activity.sources.length > 0 ||
+    activity.clientIds.length > 0 ||
+    activity.projectIds.length > 0 ||
+    activity.sort !== null
+  )
+}
+
 /**
  * Maps a status chip to the API params that implement it.
  *

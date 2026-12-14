@@ -280,10 +280,12 @@ describe("DesktopTasksPage", () => {
       { target: { value: "zzz-no-match" } },
     )
 
-    const resetButton = screen.getByRole("button", {
+    // Filter bar button first, then the empty-state one.
+    const resetButtons = screen.getAllByRole("button", {
       name: /initialiser les filtres/,
     })
-    expect(resetButton).toBeInTheDocument()
+    expect(resetButtons).toHaveLength(2)
+    const resetButton = resetButtons[1]!
     expect(screen.queryByText("Aucune task")).not.toBeInTheDocument()
 
     fireEvent.click(resetButton)
@@ -418,8 +420,13 @@ describe("DesktopTasksPage", () => {
         "Toutes tes tasks sont en backlog ou annulées, elles ne sont pas affichées ici",
       ),
     ).toBeInTheDocument()
+    // The empty card itself offers no reset; only the filter bar does, since
+    // "Tout" differs from the default chip.
+    const emptyCard = document.querySelector(".empty") as HTMLElement
     expect(
-      screen.queryByRole("button", { name: /initialiser les filtres/ }),
+      within(emptyCard).queryByRole("button", {
+        name: /initialiser les filtres/,
+      }),
     ).not.toBeInTheDocument()
   })
 
@@ -541,9 +548,12 @@ describe("DesktopTasksPage", () => {
     setUrl("status=done&source=LINEAR&sort=estimate&clientIds=client-1")
 
     render(<DesktopTasksPage />)
-    fireEvent.click(
-      screen.getByRole("button", { name: /initialiser les filtres/ }),
-    )
+    // The filter bar button and the empty-state button share the same label.
+    const buttons = screen.getAllByRole("button", {
+      name: /initialiser les filtres/,
+    })
+    expect(buttons).toHaveLength(2)
+    fireEvent.click(buttons[1]!)
 
     expect(replaceMock).toHaveBeenCalledWith("/tasks", { scroll: false })
   })
@@ -556,7 +566,60 @@ describe("DesktopTasksPage", () => {
 
     expect(screen.getByText("Aucun résultat")).toBeInTheDocument()
     expect(
-      screen.getByRole("button", { name: /initialiser les filtres/ }),
+      screen.getAllByRole("button", { name: /initialiser les filtres/ }),
+    ).toHaveLength(2)
+  })
+
+  it("hides the filter bar reset button when no filter or sort is active", () => {
+    mockTasks({ data: [buildTask()] })
+
+    render(<DesktopTasksPage />)
+
+    expect(
+      screen.queryByRole("button", { name: "Réinitialiser les filtres" }),
+    ).not.toBeInTheDocument()
+  })
+
+  it("shows the filter bar reset button when only a sort is active", () => {
+    mockTasks({ data: [buildTask()] })
+    setUrl("sort=estimate")
+
+    render(<DesktopTasksPage />)
+
+    expect(
+      screen.getByRole("button", { name: "Réinitialiser les filtres" }),
+    ).toBeInTheDocument()
+  })
+
+  it("clears the URL and the search when the filter bar reset button is clicked", () => {
+    mockTasks({ data: [buildTask()] })
+    setUrl("status=done&sort=estimate&clientIds=client-1")
+
+    render(<DesktopTasksPage />)
+    fireEvent.change(screen.getByPlaceholderText("Rechercher par ID ou titre…"), {
+      target: { value: "zzz" },
+    })
+    // The filter bar button precedes the empty-state one in the DOM.
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Réinitialiser les filtres" })[0]!,
+    )
+
+    expect(replaceMock).toHaveBeenCalledWith("/tasks", { scroll: false })
+    expect(
+      screen.getByPlaceholderText("Rechercher par ID ou titre…"),
+    ).toHaveValue("")
+  })
+
+  it("shows the reset button when only the search has text", () => {
+    mockTasks({ data: [buildTask()] })
+
+    render(<DesktopTasksPage />)
+    fireEvent.change(screen.getByPlaceholderText("Rechercher par ID ou titre…"), {
+      target: { value: "dash" },
+    })
+
+    expect(
+      screen.getByRole("button", { name: "Réinitialiser les filtres" }),
     ).toBeInTheDocument()
   })
 
