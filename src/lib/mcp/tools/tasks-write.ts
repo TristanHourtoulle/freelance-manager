@@ -1,13 +1,15 @@
 import "server-only"
-import { revalidateTag } from "next/cache"
 import { z } from "zod/v4"
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { prisma } from "@/lib/db"
 import { decimalToNumber } from "@/lib/api"
-import { clientsTag } from "@/lib/data/clients"
-import { projectsTag } from "@/lib/data/projects"
-import { navTag } from "@/lib/data/nav"
+import {
+  createLocalTask,
+  invalidateTaskViews,
+  TaskIdentifierAllocationError,
+  TaskProjectNotFoundError,
+} from "@/lib/data/task-create"
 import {
   localTaskStatusSchema,
   taskCreateSchema,
@@ -21,12 +23,6 @@ import {
   truncateText,
   writeAnnotations,
 } from "@/lib/mcp/tools/common"
-import {
-  findOrCreateByExternalRef,
-  isUniqueViolation,
-} from "@/lib/mcp/tools/idempotency"
-
-const NON_BILLABLE_PROJECT_NOTE = "Projet non facturable"
 
 const createTaskOutput = z.object({
   id: z.string(),
@@ -61,68 +57,7 @@ const setTaskStatusOutput = z.object({
 type CreateTaskArgs = z.output<typeof taskCreateSchema>
 type SetTaskStatusArgs = z.output<typeof setTaskStatusInput>
 
-const TASK_WRITE_SELECT = {
-  id: true,
-  projectId: true,
-  clientId: true,
-  linearIdentifier: true,
-  title: true,
-  status: true,
-  estimate: true,
-  actualDays: true,
-  billable: true,
-  source: true,
-  externalRef: true,
-} as const
-
 const COMPLETED_STATUSES = new Set(["PENDING_INVOICE", "DONE"])
-
-const IDENTIFIER_ATTEMPTS = 10
-
-/**
- * Create a non-Linear task under a freshly allocated `<KEY>-R<n>` identifier.
- *
- * The "R" keeps these identifiers out of Linear's `<TEAM>-<n>` space, so an
- * invoice label like `[JA-R3]` can never be mistaken for a Linear issue. A
- * partial unique index on (projectId, identifier) for non-Linear rows makes
- * concurrent creations collide instead of duplicating: on a collision the
- * next number is tried. A collision on the caller's externalRef is rethrown
- * so the idempotent wrapper returns the row that won.
- *
- * @param project - The project's id and key.
- * @param externalRefTaken - Whether the caller's externalRef now exists.
- * @param create - Inserts the task with the given identifier.
- * @returns The created row.
- * @throws McpToolError when no identifier could be allocated.
- */
-async function createWithLocalIdentifier<T>(
-  project: { id: string; key: string },
-  externalRefTaken: () => Promise<boolean>,
-  create: (identifier: string) => Promise<T>,
-): Promise<T> {
-  const existing = await prisma.task.count({
-    where: { projectId: project.id, source: { not: "LINEAR" } },
-  })
-  for (let attempt = 0; attempt < IDENTIFIER_ATTEMPTS; attempt++) {
-    const identifier = `${project.key}-R${existing + 1 + attempt}`
-    try {
-      return await create(identifier)
-    } catch (error) {
-      if (!isUniqueViolation(error) || (await externalRefTaken())) {
-        throw error
-      }
-    }
-  }
-  throw new McpToolError(
-    "Could not allocate a task identifier, please retry the call",
-  )
-}
-
-function invalidateTaskViews(userId: string): void {
-  revalidateTag(projectsTag(userId), "max")
-  revalidateTag(clientsTag(userId), "max")
-  revalidateTag(navTag(userId), "max")
-}
 
 /**
  * Handler for the create_task tool: creates a task that is not mirrored from
@@ -143,61 +78,19 @@ export async function createTask(
   args: CreateTaskArgs,
 ): Promise<CallToolResult> {
   return runMcpTool({ userId, tool: "create_task", args }, async () => {
-    const project = await prisma.project.findFirst({
-      where: { id: args.projectId, userId },
-      select: { id: true, clientId: true, key: true, billable: true },
-    })
-    if (!project) throw mcpNotFound("Project")
-
-    const billable = args.billable ?? project.billable
-    const billability = billable
-      ? { billable: true }
-      : {
-          billable: false,
-          nonBillableReason: "NON_BILLED_WORK" as const,
-          nonBillableNote: NON_BILLABLE_PROJECT_NOTE,
-          nonBillableAt: new Date(),
-        }
-
-    const { row, created } = await findOrCreateByExternalRef(
-      () =>
-        prisma.task.findUnique({
-          where: {
-            userId_externalRef: { userId, externalRef: args.externalRef },
-          },
-          select: TASK_WRITE_SELECT,
-        }),
-      () =>
-        createWithLocalIdentifier(
-          project,
-          async () =>
-            (await prisma.task.count({
-              where: { userId, externalRef: args.externalRef },
-            })) > 0,
-          (identifier) =>
-            prisma.task.create({
-              data: {
-                userId,
-                clientId: project.clientId,
-                projectId: project.id,
-                linearIdentifier: identifier,
-                title: args.title,
-                description: args.description ?? null,
-                status: args.status,
-                estimate: args.estimateDays ?? null,
-                completedAt: COMPLETED_STATUSES.has(args.status)
-                  ? new Date()
-                  : null,
-                source: args.source,
-                externalRef: args.externalRef,
-                ...billability,
-              },
-              select: TASK_WRITE_SELECT,
-            }),
-        ),
-    )
-
-    if (created) invalidateTaskViews(userId)
+    let result: Awaited<ReturnType<typeof createLocalTask>>
+    try {
+      result = await createLocalTask(userId, args)
+    } catch (error) {
+      if (error instanceof TaskProjectNotFoundError) {
+        throw mcpNotFound("Project")
+      }
+      if (error instanceof TaskIdentifierAllocationError) {
+        throw new McpToolError(error.message)
+      }
+      throw error
+    }
+    const { row, created } = result
 
     return {
       id: row.id,

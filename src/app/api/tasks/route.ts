@@ -2,15 +2,26 @@ import { NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
 import { taskReference } from "@/domain/tasks/reference"
 import {
+  apiBadRequest,
+  apiNotFound,
   apiServerError,
   apiUnauthorized,
+  requireSameOrigin,
   buildPagedResponse,
   decimalToNumber,
   getAuthUser,
   parsePagination,
   parseSearchQuery,
 } from "@/lib/api"
-import { taskBillableQuerySchema } from "@/lib/schemas/task"
+import {
+  taskBillableQuerySchema,
+  taskCreateBodySchema,
+} from "@/lib/schemas/task"
+import {
+  createLocalTask,
+  TaskIdentifierAllocationError,
+  TaskProjectNotFoundError,
+} from "@/lib/data/task-create"
 import {
   taskCountsQuerySchema,
   taskIdListParamSchema,
@@ -156,6 +167,72 @@ export async function GET(req: Request) {
       hasMore: paged.hasMore,
     })
   } catch (error) {
+    return apiServerError(error)
+  }
+}
+
+const MANUAL_EXTERNAL_REF_PREFIX = "manual:"
+
+/**
+ * Create a task by hand (source MANUAL) in one of the user's projects.
+ *
+ * The task inherits the project's billable flag unless `billable` is given.
+ * When the body carries no `externalRef` one is generated, so each call
+ * creates a new task; a repeated explicit `externalRef` creates nothing and
+ * returns the existing task.
+ *
+ * @param req - The incoming request; must be same-origin.
+ * @returns 201 with the task (200 on an idempotent replay), 400 on an invalid
+ *   body, 401 when unauthenticated, 403 cross-origin, 404 for an unknown or
+ *   foreign project.
+ */
+export async function POST(req: Request) {
+  const csrf = requireSameOrigin(req)
+  if (csrf) return csrf
+  const user = await getAuthUser()
+  if (!user) return apiUnauthorized()
+
+  try {
+    const body = taskCreateBodySchema.parse(await req.json())
+    const { row, created } = await createLocalTask(user.id, {
+      ...body,
+      source: "MANUAL",
+      externalRef:
+        body.externalRef ??
+        `${MANUAL_EXTERNAL_REF_PREFIX}${crypto.randomUUID()}`,
+    })
+    return NextResponse.json(
+      {
+        id: row.id,
+        linearIssueId: row.linearIssueId,
+        linearIdentifier: taskReference(row),
+        linearUrl: row.linearUrl,
+        title: row.title,
+        status: row.status,
+        priority: row.priority,
+        estimate: decimalToNumber(row.estimate),
+        actualDays: decimalToNumber(row.actualDays),
+        completedAt: row.completedAt?.toISOString() ?? null,
+        invoiceId: row.invoiceId,
+        taskGroupId: row.taskGroupId,
+        clientId: row.clientId,
+        projectId: row.projectId,
+        billable: row.billable,
+        nonBillableReason: row.nonBillableReason,
+        nonBillableNote: row.nonBillableNote,
+        source: row.source,
+        externalRef: row.externalRef,
+      },
+      { status: created ? 201 : 200 },
+    )
+  } catch (error) {
+    if (error instanceof TaskProjectNotFoundError) return apiNotFound()
+    if (error instanceof SyntaxError) {
+      return apiBadRequest("Invalid JSON body")
+    }
+    if (error instanceof TaskIdentifierAllocationError) {
+      return NextResponse.json({ error: error.message }, { status: 503 })
+    }
     return apiServerError(error)
   }
 }
