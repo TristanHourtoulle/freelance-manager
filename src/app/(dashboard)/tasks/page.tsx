@@ -34,6 +34,7 @@ import { PageSkeleton } from "@/components/ui/page-skeleton"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TaskIdLink } from "@/components/ui/task-id-link"
 import { TaskEffortInput } from "@/components/tasks/task-effort-input"
+import { TaskLabelsCell } from "@/components/tasks/task-labels-cell"
 import { NonBillableDialog } from "@/components/tasks/non-billable-dialog"
 import { CreateTaskDialog } from "@/components/tasks/create-task-dialog"
 import { TaskSelectionBar } from "@/components/tasks/task-selection-bar"
@@ -601,7 +602,10 @@ export function DesktopTasksPage() {
                               className="task-id"
                             />
                           </td>
-                          <td className="strong">{t.title}</td>
+                          <td className="strong">
+                            {t.title}
+                            <TaskLabelsCell task={t} />
+                          </td>
                           <td>
                             <StatusPill status={taskStatusToPill(t.status)} />
                             {!t.billable && t.nonBillableReason && (

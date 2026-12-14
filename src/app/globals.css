@@ -2171,6 +2171,46 @@ textarea {
   color: var(--text-2);
   padding: 1px 4px;
 }
+.task-labels-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.task-labels-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11px;
+  cursor: pointer;
+}
+.task-labels-btn:hover:not(:disabled) {
+  color: var(--text-1);
+  background: var(--bg-hover);
+}
+.task-labels-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.task-labels-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.task-labels-popover {
+  position: fixed;
+  z-index: 60;
+  padding: 12px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
 .label-picker {
   display: flex;
   flex-direction: column;

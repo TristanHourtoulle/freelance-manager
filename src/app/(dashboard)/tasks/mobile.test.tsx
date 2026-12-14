@@ -30,6 +30,7 @@ vi.mock("@/hooks/use-tasks", () => ({
   useTaskCounts: (filters: unknown) => useTaskCountsMock(filters),
   useSyncLinear: () => ({ mutate: vi.fn(), isPending: false }),
   useUpdateTaskEffort: () => ({ mutate: updateEffortMock, isPending: false }),
+  useSetTaskLabels: () => ({ mutate: vi.fn(), isPending: false }),
   useBulkSetTaskBillability: () => ({
     mutate: bulkBillabilityMock,
     isPending: false,
@@ -181,6 +182,15 @@ function mockTasks(data: TaskDTO[]) {
 beforeEach(() => {
   urlState.query = ""
   replaceMock.mockReset()
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  )
 })
 
 function effortInput() {
