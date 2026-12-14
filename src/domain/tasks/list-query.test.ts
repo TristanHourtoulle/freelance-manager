@@ -136,6 +136,36 @@ describe("buildTaskListWhere", () => {
     })
   })
 
+  it("should match tasks carrying at least one label when labelIds are given", () => {
+    const where = buildTaskListWhere({ userId: "u1", labelIds: ["l1", "l2"] })
+
+    expect(where.labels).toEqual({
+      some: { labelId: { in: ["l1", "l2"] } },
+    })
+  })
+
+  it("should not filter on labels when labelIds is empty or absent", () => {
+    expect(buildTaskListWhere({ userId: "u1", labelIds: [] })).not.toHaveProperty(
+      "labels",
+    )
+    expect(buildTaskListWhere({ userId: "u1" })).not.toHaveProperty("labels")
+  })
+
+  it("should AND the label filter with the other filters", () => {
+    const where = buildTaskListWhere({
+      userId: "u1",
+      clientIds: ["c1"],
+      statuses: ["DONE"],
+      labelIds: ["l1"],
+    })
+
+    expect(where).toMatchObject({
+      clientId: { in: ["c1"] },
+      status: { in: ["DONE"] },
+      labels: { some: { labelId: { in: ["l1"] } } },
+    })
+  })
+
   it("should AND every filter together", () => {
     const where = buildTaskListWhere({
       userId: "u1",

@@ -9,6 +9,7 @@ const { prismaMock } = vi.hoisted(() => ({
       create: vi.fn(),
     },
     project: { findFirst: vi.fn() },
+    label: { count: vi.fn() },
     $queryRaw: vi.fn(),
   },
 }))
@@ -51,6 +52,7 @@ function taskRow() {
     billable: false,
     nonBillableReason: "COMMERCIAL_GESTURE",
     nonBillableNote: "offert",
+    labels: [] as { label: { id: string; name: string; color: string } }[],
   }
 }
 
@@ -73,6 +75,71 @@ describe("GET /api/tasks", () => {
       nonBillableReason: "COMMERCIAL_GESTURE",
       nonBillableNote: "offert",
     })
+  })
+
+  it("should return labels sorted by name, and [] when a task has none", async () => {
+    prismaMock.task.findMany.mockResolvedValue([
+      {
+        ...taskRow(),
+        labels: [
+          { label: { id: "l2", name: "urgent", color: "#ef4444" } },
+          { label: { id: "l1", name: "Bug", color: "#22c55e" } },
+        ],
+      },
+      { ...taskRow(), id: "t2" },
+    ])
+    const { GET } = await import("./route")
+    const body = await (await GET(get())).json()
+
+    expect(body.data[0].labels).toEqual([
+      { id: "l1", name: "Bug", color: "#22c55e" },
+      { id: "l2", name: "urgent", color: "#ef4444" },
+    ])
+    expect(body.data[1].labels).toEqual([])
+  })
+
+  it("should select the labels in the same query, without a per-task lookup", async () => {
+    const { GET } = await import("./route")
+    await GET(get())
+
+    expect(prismaMock.task.findMany).toHaveBeenCalledTimes(1)
+    expect(prismaMock.task.findMany.mock.calls[0]![0].select.labels).toBeDefined()
+  })
+
+  it("should match at least one of the labels when labelIds is given", async () => {
+    const { GET } = await import("./route")
+    await GET(get("?labelIds=l1,l2,l1"))
+
+    expect(findManyWhere().labels).toEqual({
+      some: { labelId: { in: ["l1", "l2", "l1"] } },
+    })
+  })
+
+  it("should not filter on labels when labelIds is empty", async () => {
+    const { GET } = await import("./route")
+    await GET(get("?labelIds="))
+
+    expect(findManyWhere()).not.toHaveProperty("labels")
+  })
+
+  it("should combine labelIds with the status and client filters", async () => {
+    const { GET } = await import("./route")
+    await GET(get("?labelIds=l1&status=DONE&clientIds=c1"))
+
+    expect(findManyWhere()).toMatchObject({
+      status: { in: ["DONE"] },
+      clientId: { in: ["c1"] },
+      labels: { some: { labelId: { in: ["l1"] } } },
+    })
+  })
+
+  it("should reject more than 200 labelIds with a 400", async () => {
+    const tooMany = Array.from({ length: 201 }, (_, i) => `l${i}`).join(",")
+    const { GET } = await import("./route")
+    const res = await GET(get(`?labelIds=${tooMany}`))
+
+    expect(res.status).toBe(400)
+    expect(prismaMock.task.findMany).not.toHaveBeenCalled()
   })
 
   it("does not filter on billability by default", async () => {
@@ -300,6 +367,24 @@ describe("GET /api/tasks?summary=status", () => {
     })
   })
 
+  it("should pass labelIds to the aggregate like the list does", async () => {
+    const { GET } = await import("./route")
+    const res = await GET(get("?summary=status&labelIds=l1,l2"))
+
+    expect(res.status).toBe(200)
+    const [, ...values] = prismaMock.$queryRaw.mock.calls[0]!
+    expect(values).toContainEqual(["l1", "l2"])
+  })
+
+  it("should reject more than 200 labelIds on the summary with a 400", async () => {
+    const tooMany = Array.from({ length: 201 }, (_, i) => `l${i}`).join(",")
+    const { GET } = await import("./route")
+    const res = await GET(get(`?summary=status&labelIds=${tooMany}`))
+
+    expect(res.status).toBe(400)
+    expect(prismaMock.$queryRaw).not.toHaveBeenCalled()
+  })
+
   it("scopes the aggregate to the authenticated user", async () => {
     const { GET } = await import("./route")
     await GET(get("?summary=status"))
@@ -319,8 +404,7 @@ describe("GET /api/tasks?summary=status", () => {
       ["c1", "c2"],
       ["p1"],
       ["p1"],
-      null,
-      null,
+      ...Array(4).fill(null),
     ])
   })
 
@@ -337,6 +421,8 @@ describe("GET /api/tasks?summary=status", () => {
       null,
       ["REGIE", "MANUAL"],
       ["REGIE", "MANUAL"],
+      null,
+      null,
     ])
   })
 
@@ -353,7 +439,7 @@ describe("GET /api/tasks?summary=status", () => {
     await GET(get("?summary=status&clientIds="))
 
     const values = prismaMock.$queryRaw.mock.calls[0]!.slice(1)
-    expect(values).toEqual(["user-1", null, null, null, null, null, null])
+    expect(values).toEqual(["user-1", ...Array(8).fill(null)])
   })
 
   it("rejects an oversized clientIds list without touching the database", async () => {
@@ -433,6 +519,77 @@ describe("POST /api/tasks", () => {
           linearIdentifier: data.linearIdentifier,
         }),
     )
+  })
+
+  it("should link the labels in the task's own nested write when labelIds are owned", async () => {
+    prismaMock.label.count.mockResolvedValue(2)
+    const { POST } = await import("./route")
+    const res = await POST(
+      post({ projectId: "p1", title: "t", labelIds: ["l1", "l2", "l1"] }),
+    )
+
+    expect(res.status).toBe(201)
+    expect(prismaMock.label.count).toHaveBeenCalledWith({
+      where: { userId: "user-1", id: { in: ["l1", "l2"] } },
+    })
+    expect(prismaMock.task.create.mock.calls[0]![0].data.labels).toEqual({
+      create: [{ labelId: "l1" }, { labelId: "l2" }],
+    })
+    expect(prismaMock.task.create.mock.calls[0]![0].data).not.toHaveProperty(
+      "labelIds",
+    )
+  })
+
+  it("should answer 404 and create nothing when a label is unknown or foreign", async () => {
+    prismaMock.label.count.mockResolvedValue(1)
+    const { POST } = await import("./route")
+    const res = await POST(
+      post({ projectId: "p1", title: "t", labelIds: ["l1", "foreign"] }),
+    )
+
+    expect(res.status).toBe(404)
+    expect(prismaMock.task.create).not.toHaveBeenCalled()
+  })
+
+  it("should answer 400 when more than 20 distinct labelIds are sent", async () => {
+    const labelIds = Array.from({ length: 21 }, (_, i) => `l${i}`)
+    const { POST } = await import("./route")
+    const res = await POST(post({ projectId: "p1", title: "t", labelIds }))
+
+    expect(res.status).toBe(400)
+    expect(prismaMock.task.create).not.toHaveBeenCalled()
+  })
+
+  it("should accept 20 labelIds once duplicates are collapsed", async () => {
+    prismaMock.label.count.mockResolvedValue(20)
+    const labelIds = [
+      ...Array.from({ length: 20 }, (_, i) => `l${i}`),
+      "l0",
+      "l1",
+    ]
+    const { POST } = await import("./route")
+    const res = await POST(post({ projectId: "p1", title: "t", labelIds }))
+
+    expect(res.status).toBe(201)
+  })
+
+  it("should not write labels when replaying an existing externalRef", async () => {
+    prismaMock.label.count.mockResolvedValue(1)
+    prismaMock.task.findUnique.mockResolvedValue(
+      createdRow({ id: "existing", externalRef: "ref-1" }),
+    )
+    const { POST } = await import("./route")
+    const res = await POST(
+      post({
+        projectId: "p1",
+        title: "t",
+        externalRef: "ref-1",
+        labelIds: ["l1"],
+      }),
+    )
+
+    expect(res.status).toBe(200)
+    expect(prismaMock.task.create).not.toHaveBeenCalled()
   })
 
   it("should create a MANUAL task with a generated reference when the body is valid", async () => {

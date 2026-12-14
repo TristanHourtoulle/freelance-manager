@@ -39,6 +39,7 @@ export const taskCountsQuerySchema = z.object({
   clientIds: taskIdListParamSchema.optional(),
   projectIds: taskIdListParamSchema.optional(),
   source: taskSourceListParamSchema.optional(),
+  labelIds: taskIdListParamSchema.optional(),
 })
 
 /**
@@ -50,6 +51,8 @@ export type TaskCountsQuery = {
   clientIds?: string[]
   projectIds?: string[]
   sources?: TaskSourceFilter[]
+  /** At least one of these labels (OR), like the list filter. */
+  labelIds?: string[]
 }
 
 /**
