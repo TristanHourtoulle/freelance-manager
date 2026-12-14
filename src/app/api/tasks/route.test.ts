@@ -282,7 +282,8 @@ describe("POST /api/tasks", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.unstubAllEnvs()
-    // CI sets the app URL; the same-origin check must not depend on it.
+    // NEXT_PUBLIC_APP_URL is defined in CI, which makes requireSameOrigin
+    // answer 403 to these origin-less test requests; clear it to stay env-independent.
     delete process.env.NEXT_PUBLIC_APP_URL
     getAuthUser.mockResolvedValue({ id: "user-1" })
     prismaMock.project.findFirst.mockResolvedValue({
