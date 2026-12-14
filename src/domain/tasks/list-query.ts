@@ -83,6 +83,8 @@ export interface TaskListFilters {
   statuses?: TaskStatusFilter[]
   billable?: boolean
   invoiced?: boolean
+  /** Match tasks carrying at least one of these labels (OR between labels). */
+  labelIds?: string[]
   q?: string
 }
 
@@ -108,6 +110,9 @@ export function buildTaskListWhere(
       ? { projectId: { in: projectIds } }
       : {}),
     ...(sources && sources.length > 0 ? { source: { in: sources } } : {}),
+    ...(filters.labelIds && filters.labelIds.length > 0
+      ? { labels: { some: { labelId: { in: filters.labelIds } } } }
+      : {}),
     ...(filters.billable === undefined ? {} : { billable: filters.billable }),
     ...(filters.invoiced === undefined
       ? {}

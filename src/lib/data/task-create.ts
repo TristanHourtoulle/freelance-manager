@@ -9,6 +9,8 @@ import {
   findOrCreateByExternalRef,
   isUniqueViolation,
 } from "@/lib/data/idempotency"
+import { TASK_LABELS_SELECT } from "@/lib/data/task-dto"
+import { assertLabelsOwned } from "@/lib/data/task-labels"
 
 const NON_BILLABLE_PROJECT_NOTE = "Projet non facturable"
 
@@ -55,6 +57,7 @@ export const TASK_CREATE_SELECT = {
   linearUrl: true,
   nonBillableReason: true,
   nonBillableNote: true,
+  labels: TASK_LABELS_SELECT,
 } as const
 
 /** Thrown when an `externalRef` already identifies a task of another project. */
@@ -83,6 +86,8 @@ export interface CreateLocalTaskInput {
   billable?: boolean
   source: "REGIE" | "MANUAL"
   externalRef: string
+  /** Labels linked atomically with the task; ignored on an idempotent replay. */
+  labelIds?: string[]
 }
 
 /**
@@ -146,6 +151,7 @@ export function invalidateTaskViews(userId: string): void {
  *   that task (the MCP tool keeps its historical behaviour and leaves it off).
  * @returns The task row and whether this call created it.
  * @throws TaskProjectNotFoundError when the project is unknown or foreign.
+ * @throws LabelNotFoundError when a label id is unknown or foreign.
  * @throws TaskIdentifierAllocationError when no identifier could be allocated.
  * @throws TaskExternalRefConflictError when `rejectCrossProjectReplay` is set
  *   and the existing task lives in another project.
@@ -160,6 +166,8 @@ export async function createLocalTask(
     select: { id: true, clientId: true, key: true, billable: true },
   })
   if (!project) throw new TaskProjectNotFoundError()
+  const labelIds = input.labelIds ?? []
+  await assertLabelsOwned(userId, labelIds)
 
   const billable = input.billable ?? project.billable
   const billability = billable
@@ -203,6 +211,10 @@ export async function createLocalTask(
               source: input.source,
               externalRef: input.externalRef,
               ...billability,
+              // Nested write: the task and its links commit atomically.
+              ...(labelIds.length > 0
+                ? { labels: { create: labelIds.map((labelId) => ({ labelId })) } }
+                : {}),
             },
             select: TASK_CREATE_SELECT,
           }),

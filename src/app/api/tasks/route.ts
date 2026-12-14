@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
-import { serializeTask } from "@/lib/data/task-dto"
+import { serializeTask, TASK_DTO_SELECT } from "@/lib/data/task-dto"
+import { LabelNotFoundError } from "@/lib/data/task-labels"
 import {
   apiBadRequest,
   apiConflict,
@@ -69,6 +70,10 @@ function parseOptionalParam<T>(
  * or empty param means "no narrowing" (all rows), never "match nothing".
  * Lists longer than 200 ids are rejected with a 400.
  *
+ * `labelIds=a,b` keeps tasks carrying at least one of the labels (OR between
+ * labels, AND with every other filter), in both modes. An unknown id simply
+ * matches nothing. Each item carries its `labels`, sorted by name.
+ *
  * @param req - The incoming request.
  * @returns The paginated task list, or the counts summary in aggregate mode.
  */
@@ -85,16 +90,19 @@ export async function GET(req: Request) {
         clientIds: url.searchParams.get("clientIds") ?? undefined,
         projectIds: url.searchParams.get("projectIds") ?? undefined,
         source: url.searchParams.get("source") ?? undefined,
+        labelIds: url.searchParams.get("labelIds") ?? undefined,
       })
       const counts = await getTaskCountsSummary(user.id, {
         clientIds: parsed.clientIds,
         projectIds: parsed.projectIds,
         sources: parsed.source,
+        labelIds: parsed.labelIds,
       })
       return NextResponse.json(counts)
     }
     const clientIds = parseIdListParam(url, "clientIds")
     const projectIds = parseIdListParam(url, "projectIds")
+    const labelIds = parseIdListParam(url, "labelIds")
     const sources = parseOptionalParam(url, "source", taskSourceListParamSchema)
     const statuses = parseOptionalParam(url, "status", taskStatusListParamSchema)
     const invoiced = parseOptionalParam(url, "invoiced", taskInvoicedQuerySchema)
@@ -111,6 +119,7 @@ export async function GET(req: Request) {
         userId: user.id,
         clientIds,
         projectIds,
+        labelIds,
         sources,
         statuses,
         billable,
@@ -120,25 +129,7 @@ export async function GET(req: Request) {
       orderBy: buildTaskListOrderBy(sort),
       take: limit + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-      select: {
-        id: true,
-        linearIssueId: true,
-        linearIdentifier: true,
-        linearUrl: true,
-        title: true,
-        status: true,
-        priority: true,
-        estimate: true,
-        actualDays: true,
-        completedAt: true,
-        invoiceId: true,
-        taskGroupId: true,
-        clientId: true,
-        projectId: true,
-        billable: true,
-        nonBillableReason: true,
-        nonBillableNote: true,
-      },
+      select: TASK_DTO_SELECT,
     })
 
     const paged = buildPagedResponse(rows, limit)
@@ -160,12 +151,13 @@ const MANUAL_EXTERNAL_REF_PREFIX = "manual:"
  * The task inherits the project's billable flag unless `billable` is given.
  * When the body carries no `externalRef` one is generated, so each call
  * creates a new task; a repeated explicit `externalRef` creates nothing and
- * returns the existing task.
+ * returns the existing task without touching its labels. `labelIds` (max 20)
+ * are linked in the same transaction as the task.
  *
  * @param req - The incoming request; must be same-origin.
  * @returns 201 with the task (200 on an idempotent replay), 400 on an invalid
  *   body, 401 when unauthenticated, 403 cross-origin, 404 for an unknown or
- *   foreign project.
+ *   foreign project or label.
  */
 export async function POST(req: Request) {
   const csrf = requireSameOrigin(req)
@@ -196,6 +188,7 @@ export async function POST(req: Request) {
     )
   } catch (error) {
     if (error instanceof TaskProjectNotFoundError) return apiNotFound()
+    if (error instanceof LabelNotFoundError) return apiNotFound()
     if (error instanceof SyntaxError) {
       return apiBadRequest("Invalid JSON body")
     }

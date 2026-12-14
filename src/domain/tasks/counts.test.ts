@@ -60,6 +60,23 @@ describe("taskCountsQuerySchema", () => {
     expect(parsed.projectIds).toEqual(["p1"])
   })
 
+  it("should decode labelIds like the other id lists and reject an oversized one", () => {
+    expect(
+      taskCountsQuerySchema.parse({ summary: "status", labelIds: "l1,l2" })
+        .labelIds,
+    ).toEqual(["l1", "l2"])
+    expect(
+      taskCountsQuerySchema.parse({ summary: "status", labelIds: "" }).labelIds,
+    ).toEqual([])
+    const oversized = Array.from(
+      { length: TASK_ID_FILTER_MAX + 1 },
+      (_, i) => `l${i}`,
+    ).join(",")
+    expect(() =>
+      taskCountsQuerySchema.parse({ summary: "status", labelIds: oversized }),
+    ).toThrow()
+  })
+
   it("rejects an unknown summary mode", () => {
     expect(() =>
       taskCountsQuerySchema.parse({ summary: "everything" }),
