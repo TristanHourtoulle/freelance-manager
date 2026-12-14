@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -79,7 +80,7 @@ export function SelectField({
 }: SelectFieldProps) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
-  const [activeIndex, setActiveIndex] = useState(0)
+  const [rawActiveIndex, setActiveIndex] = useState(0)
   const wrapperRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -88,7 +89,10 @@ export function SelectField({
   const baseId = useId()
   const triggerId = id ?? `${baseId}-trigger`
   const listId = `${baseId}-list`
-  const optionId = (index: number) => `${baseId}-opt-${index}`
+  const optionId = useCallback(
+    (index: number) => `${baseId}-opt-${index}`,
+    [baseId],
+  )
 
   const selectedOption = options.find((o) => o.id === value)
 
@@ -97,6 +101,13 @@ export function SelectField({
     if (!q) return [...options]
     return options.filter((o) => fuzzyScore(normalizeSearchText(o.label), q) > 0)
   }, [options, query])
+
+  // The option list can shrink while the menu is open (projects still loading,
+  // search typed), so the highlight is clamped at read time.
+  const activeIndex = Math.min(
+    rawActiveIndex,
+    Math.max(visibleOptions.length - 1, 0),
+  )
 
   useEffect(() => {
     if (!open) return
@@ -129,9 +140,7 @@ export function SelectField({
       `#${CSS.escape(optionId(activeIndex))}`,
     )
     el?.scrollIntoView?.({ block: "nearest" })
-    // optionId is derived from baseId, which is stable.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeIndex, open])
+  }, [activeIndex, open, optionId])
 
   function openMenu() {
     if (disabled) return
