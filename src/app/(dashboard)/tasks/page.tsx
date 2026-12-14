@@ -18,6 +18,7 @@ import type { NonBillableReason } from "@/hooks/use-tasks"
 import { useLinearSyncProgress } from "@/hooks/use-linear-sync"
 import { useSettings } from "@/hooks/use-settings"
 import { useClients, useClientsBillable } from "@/hooks/use-clients"
+import { useLabels } from "@/hooks/use-labels"
 import { useAllProjects } from "@/hooks/use-projects"
 import { useInvoices } from "@/hooks/use-invoices"
 import { pipelineValueForTask } from "@/lib/billing-math"
@@ -92,12 +93,15 @@ export function DesktopTasksPage() {
     order,
     clientIds,
     projectIds,
+    labelIds,
     setStatus,
     setSources,
+    setLabelIds,
     setSort,
     setSelection,
     resetFilters: resetUrlFilters,
   } = useTasksFilters(projects)
+  const { data: labels = [] } = useLabels()
 
   const {
     data: tasks = [],
@@ -109,6 +113,7 @@ export function DesktopTasksPage() {
   } = useTasks({
     clientIds,
     projectIds,
+    labelIds,
     source: sources,
     ...(sort ? { sort, order } : {}),
     ...statusChipToApi(statusFilter),
@@ -127,6 +132,7 @@ export function DesktopTasksPage() {
   const { data: counts } = useTaskCounts({
     clientIds,
     projectIds,
+    labelIds,
     source: sources,
   })
   const visibleCount = counts ? counts[statusFilter] : null
@@ -179,6 +185,7 @@ export function DesktopTasksPage() {
     searchTerm !== "" ||
     clientIds.length > 0 ||
     projectIds.length > 0 ||
+    labelIds.length > 0 ||
     sources.length > 0
   const isSettled = !isPending && !isPlaceholderData
   const isListEmpty = isSettled && groups.length === 0
@@ -377,12 +384,16 @@ export function DesktopTasksPage() {
         clientIds={clientIds}
         projectIds={projectIds}
         onSelectionChange={setSelection}
+        labels={labels}
+        labelIds={labelIds}
+        onLabelIdsChange={setLabelIds}
         hasActiveFilters={hasActiveTaskFilters({
           searchTerm,
           status: statusFilter,
           sources,
           clientIds,
           projectIds,
+          labelIds,
           sort,
         })}
         onReset={resetFilters}

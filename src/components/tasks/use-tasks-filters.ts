@@ -26,6 +26,7 @@ const MANAGED_PARAMS = [
   "source",
   "sort",
   "order",
+  "labelIds",
   "clientId",
   "clientIds",
   "projectId",
@@ -35,8 +36,8 @@ const MANAGED_PARAMS = [
 interface FiltersState extends TasksUrlFilters, TasksSelection {}
 
 /**
- * URL-backed filters of the Tasks page: status chip, sources, sort, and the
- * client/project selection.
+ * URL-backed filters of the Tasks page: status chip, sources, labels, sort, and
+ * the client/project selection.
  *
  * Superset of `useTasksSelection`. Every write goes through `router.replace`
  * with `scroll: false` (no history entry, no page jump), preserves query
@@ -96,6 +97,10 @@ export function useTasksFilters(projects: readonly ProjectClientLink[]) {
     (sources: TaskSourceId[]) => write({ sources }),
     [write],
   )
+  const setLabelIds = useCallback(
+    (labelIds: string[]) => write({ labelIds }),
+    [write],
+  )
   const setSort = useCallback(
     (sort: TaskSortId | null, order: TaskSortOrder = DEFAULT_TASK_SORT_ORDER) =>
       write({ sort, order }),
@@ -110,6 +115,7 @@ export function useTasksFilters(projects: readonly ProjectClientLink[]) {
       write({
         status: DEFAULT_TASK_STATUS_CHIP,
         sources: [],
+        labelIds: [],
         sort: null,
         order: DEFAULT_TASK_SORT_ORDER,
         clientIds: [],
@@ -122,6 +128,7 @@ export function useTasksFilters(projects: readonly ProjectClientLink[]) {
     ...current,
     setStatus,
     setSources,
+    setLabelIds,
     setSort,
     setSelection,
     resetFilters,

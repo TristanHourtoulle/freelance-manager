@@ -3,6 +3,8 @@
 import { Icon } from "@/components/ui/icon"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { TasksSelectionFilter } from "@/components/tasks/tasks-selection-filter"
+import { TasksLabelFilter } from "@/components/tasks/tasks-label-filter"
+import type { LabelDTO } from "@/domain/labels/types"
 import type { ClientDTO } from "@/hooks/use-clients"
 import type { ProjectDTO } from "@/hooks/use-projects"
 import type { TaskCountsSummary } from "@/hooks/use-tasks"
@@ -42,6 +44,9 @@ export interface TasksFilterBarProps {
   clientIds: readonly string[]
   projectIds: readonly string[]
   onSelectionChange: (selection: TasksSelection) => void
+  labels: readonly LabelDTO[]
+  labelIds: readonly string[]
+  onLabelIdsChange: (labelIds: string[]) => void
   /** Whether any filter or sort is active; the reset button only shows then. */
   hasActiveFilters: boolean
   onReset: () => void
@@ -49,8 +54,8 @@ export interface TasksFilterBarProps {
 
 /**
  * The Tasks page filter row: free-text search, status and source segmented
- * controls, a sort menu and one client/project multi-select
- * {@link FilterCombobox}. Status, source and sort are URL-backed by the
+ * controls, a sort menu, one client/project multi-select and one label
+ * multi-select ({@link FilterCombobox}). Status, source and sort are URL-backed by the
  * caller; this component is purely controlled.
  *
  * Inside the combobox, clients form the first section and projects are
@@ -81,6 +86,9 @@ export function TasksFilterBar({
   clientIds,
   projectIds,
   onSelectionChange,
+  labels,
+  labelIds,
+  onLabelIdsChange,
   hasActiveFilters,
   onReset,
 }: TasksFilterBarProps) {
@@ -172,6 +180,11 @@ export function TasksFilterBar({
           clientIds={clientIds}
           projectIds={projectIds}
           onSelectionChange={onSelectionChange}
+        />
+        <TasksLabelFilter
+          labels={labels}
+          labelIds={labelIds}
+          onLabelIdsChange={onLabelIdsChange}
         />
       </div>
     </div>

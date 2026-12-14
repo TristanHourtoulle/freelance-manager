@@ -26,6 +26,11 @@ function renderBar(overrides: Partial<TasksFilterBarProps> = {}) {
     clientIds: [],
     projectIds: [],
     onSelectionChange: vi.fn(),
+    labels: [
+      { id: "l1", name: "Urgent", color: "#ef4444", taskCount: 2, createdAt: "" },
+    ],
+    labelIds: [],
+    onLabelIdsChange: vi.fn(),
     hasActiveFilters: false,
     onReset: vi.fn(),
     ...overrides,
@@ -225,6 +230,34 @@ describe("TasksFilterBar", () => {
     )
     expect(
       screen.getByRole("button", { name: "Trier : Date · récentes d'abord" }),
+    ).toBeInTheDocument()
+  })
+})
+
+describe("TasksFilterBar label filter", () => {
+  it("should render an Étiquettes combobox in the controls row", () => {
+    renderBar()
+
+    const controls = screen.getByTestId("tasks-filter-row-controls")
+    expect(
+      within(controls).getByRole("button", { name: "Étiquettes 0" }),
+    ).toBeInTheDocument()
+  })
+
+  it("should call onLabelIdsChange when a label is picked", () => {
+    const props = renderBar()
+
+    fireEvent.click(screen.getByRole("button", { name: "Étiquettes 0" }))
+    fireEvent.click(screen.getByRole("option", { name: "Urgent" }))
+
+    expect(props.onLabelIdsChange).toHaveBeenCalledWith(["l1"])
+  })
+
+  it("should show the URL-selected label count on the trigger", () => {
+    renderBar({ labelIds: ["l1", "ghost"] })
+
+    expect(
+      screen.getByRole("button", { name: "Étiquettes 2" }),
     ).toBeInTheDocument()
   })
 })
