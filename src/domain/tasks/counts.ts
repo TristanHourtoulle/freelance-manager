@@ -1,4 +1,8 @@
 import { z } from "zod/v4"
+import {
+  taskSourceListParamSchema,
+  type TaskSourceFilter,
+} from "@/domain/tasks/list-query"
 
 /**
  * Maximum number of ids accepted per multi-select filter param.
@@ -34,16 +38,18 @@ export const taskCountsQuerySchema = z.object({
   summary: z.literal("status"),
   clientIds: taskIdListParamSchema.optional(),
   projectIds: taskIdListParamSchema.optional(),
+  source: taskSourceListParamSchema.optional(),
 })
 
 /**
- * Optional client / project multi-select narrowing accepted by the counts
- * aggregate. Empty or absent arrays mean "no narrowing", never "match
+ * Optional client / project / source multi-select narrowing accepted by the
+ * counts aggregate. Empty or absent arrays mean "no narrowing", never "match
  * nothing".
  */
 export type TaskCountsQuery = {
   clientIds?: string[]
   projectIds?: string[]
+  sources?: TaskSourceFilter[]
 }
 
 /**

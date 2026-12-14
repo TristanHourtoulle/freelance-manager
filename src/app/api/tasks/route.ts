@@ -19,6 +19,14 @@ import {
   taskCreateBodySchema,
 } from "@/lib/schemas/task"
 import {
+  buildTaskListOrderBy,
+  buildTaskListWhere,
+  taskInvoicedQuerySchema,
+  taskListSortQuerySchema,
+  taskSourceListParamSchema,
+  taskStatusListParamSchema,
+} from "@/domain/tasks/list-query"
+import {
   createLocalTask,
   TaskExternalRefConflictError,
   TaskIdentifierAllocationError,
@@ -36,8 +44,24 @@ function parseIdListParam(url: URL, param: string): string[] | undefined {
   return taskIdListParamSchema.parse(raw)
 }
 
+function parseOptionalParam<T>(
+  url: URL,
+  param: string,
+  schema: { parse: (value: unknown) => T },
+): T | undefined {
+  const raw = url.searchParams.get(param)
+  return raw === null ? undefined : schema.parse(raw)
+}
+
 /**
  * Task list (default) and chip-count aggregate (`?summary=status`) endpoint.
+ *
+ * List-only params: `status` (comma-separated TaskStatus list, default
+ * PENDING_INVOICE/DONE/IN_PROGRESS/BACKLOG), `source` (comma-separated
+ * LINEAR|REGIE|MANUAL, also honoured by the counts mode), `invoiced`
+ * (`true`|`false`), and `sort` (`createdAt`|`estimate`) with `order`
+ * (`asc`|`desc`, default `desc`). `order` without `sort` is validated but
+ * ignored. Null estimates always sort last. Invalid values answer 400.
  *
  * Multi-select narrowing uses one comma-separated query param per dimension —
  * `clientIds=c1,c2&projectIds=p1` — shared by both modes so the list and the
@@ -60,67 +84,40 @@ export async function GET(req: Request) {
         summary: summaryParam,
         clientIds: url.searchParams.get("clientIds") ?? undefined,
         projectIds: url.searchParams.get("projectIds") ?? undefined,
+        source: url.searchParams.get("source") ?? undefined,
       })
       const counts = await getTaskCountsSummary(user.id, {
         clientIds: parsed.clientIds,
         projectIds: parsed.projectIds,
+        sources: parsed.source,
       })
       return NextResponse.json(counts)
     }
     const clientIds = parseIdListParam(url, "clientIds")
     const projectIds = parseIdListParam(url, "projectIds")
-    const status = url.searchParams.get("status") ?? undefined
-    const billableParam = url.searchParams.get("billable")
-    const billable =
-      billableParam === null
-        ? undefined
-        : taskBillableQuerySchema.parse(billableParam)
+    const sources = parseOptionalParam(url, "source", taskSourceListParamSchema)
+    const statuses = parseOptionalParam(url, "status", taskStatusListParamSchema)
+    const invoiced = parseOptionalParam(url, "invoiced", taskInvoicedQuerySchema)
+    const billable = parseOptionalParam(url, "billable", taskBillableQuerySchema)
+    const sort = taskListSortQuerySchema.parse({
+      sort: url.searchParams.get("sort") ?? undefined,
+      order: url.searchParams.get("order") ?? undefined,
+    })
     const { cursor, limit } = parsePagination(req)
     const q = parseSearchQuery(req)
 
     const rows = await prisma.task.findMany({
-      where: {
+      where: buildTaskListWhere({
         userId: user.id,
-        ...(clientIds && clientIds.length > 0
-          ? { clientId: { in: clientIds } }
-          : {}),
-        ...(projectIds && projectIds.length > 0
-          ? { projectId: { in: projectIds } }
-          : {}),
-        ...(billable === undefined ? {} : { billable }),
-        ...(q
-          ? {
-              OR: [
-                {
-                  linearIdentifier: {
-                    contains: q,
-                    mode: "insensitive" as const,
-                  },
-                },
-                { title: { contains: q, mode: "insensitive" as const } },
-              ],
-            }
-          : {}),
-        ...(status
-          ? {
-              status: status as
-                | "PENDING_INVOICE"
-                | "DONE"
-                | "IN_PROGRESS"
-                | "BACKLOG"
-                | "CANCELED",
-            }
-          : {
-              status: {
-                in: ["PENDING_INVOICE", "DONE", "IN_PROGRESS", "BACKLOG"],
-              },
-            }),
-      },
-      orderBy: [
-        { projectId: "asc" },
-        { linearIdentifier: "asc" },
-        { id: "asc" },
-      ],
+        clientIds,
+        projectIds,
+        sources,
+        statuses,
+        billable,
+        invoiced,
+        q,
+      }),
+      orderBy: buildTaskListOrderBy(sort),
       take: limit + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       select: {
