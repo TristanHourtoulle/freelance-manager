@@ -1,10 +1,12 @@
 "use client"
 
-import { useEffect, useRef, useState, type CSSProperties } from "react"
+import { useRef, useState, type CSSProperties } from "react"
 import { LabelChipList } from "@/components/labels/label-chip"
 import { LabelPicker } from "@/components/labels/label-picker"
 import { MobileSheet } from "@/components/mobile/mobile-sheet"
 import { Icon } from "@/components/ui/icon"
+import { useClickOutside } from "@/hooks/use-click-outside"
+import { useEscapeKey } from "@/hooks/use-escape-key"
 import { useIsMobile } from "@/hooks/use-is-mobile"
 import { useSetTaskLabels, type TaskDTO } from "@/hooks/use-tasks"
 
@@ -43,25 +45,12 @@ export function TaskLabelsCell({ task }: TaskLabelsCellProps) {
   const selectedIds = labels.map((l) => l.id)
   const hasLabels = labels.length > 0
 
-  useEffect(() => {
-    if (!open || isMobile) return
-    function onPointerDown(e: PointerEvent) {
-      const target = e.target
-      if (!(target instanceof Node)) return
-      if (panelRef.current?.contains(target)) return
-      if (buttonRef.current?.contains(target)) return
-      setOpen(false)
-    }
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false)
-    }
-    document.addEventListener("pointerdown", onPointerDown)
-    document.addEventListener("keydown", onKeyDown)
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown)
-      document.removeEventListener("keydown", onKeyDown)
-    }
-  }, [open, isMobile])
+  const popoverActive = open && !isMobile
+  useClickOutside([panelRef, buttonRef], () => setOpen(false), {
+    enabled: popoverActive,
+    events: ["pointerdown"],
+  })
+  useEscapeKey(() => setOpen(false), popoverActive)
 
   function toggle() {
     if (open) {
