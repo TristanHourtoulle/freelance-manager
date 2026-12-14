@@ -84,15 +84,37 @@ describe("getTaskCountsSummary", () => {
     await getTaskCountsSummary("user-1")
 
     const [, ...values] = firstCall()
-    expect(values).toEqual(["user-1", null, null, null, null])
+    expect(values).toEqual(["user-1", null, null, null, null, null, null])
   })
 
   it("treats empty id arrays as no narrowing, never as an empty IN ()", async () => {
-    await getTaskCountsSummary("user-1", { clientIds: [], projectIds: [] })
+    await getTaskCountsSummary("user-1", {
+      clientIds: [],
+      projectIds: [],
+      sources: [],
+    })
 
     const [strings, ...values] = firstCall()
-    expect(values).toEqual(["user-1", null, null, null, null])
+    expect(values).toEqual(["user-1", null, null, null, null, null, null])
     expect(strings.join("?")).not.toContain("IN ()")
+  })
+
+  it("should bind the source filter as one parameterized array when sources are given", async () => {
+    await getTaskCountsSummary("user-1", { sources: ["REGIE", "MANUAL"] })
+
+    const [strings, ...values] = firstCall()
+    expect(values).toEqual([
+      "user-1",
+      null,
+      null,
+      null,
+      null,
+      ["REGIE", "MANUAL"],
+      ["REGIE", "MANUAL"],
+    ])
+    expect(strings.join("?").replace(/\s+/g, " ")).toContain(
+      `AND (?::text[] IS NULL OR t."source"::text = ANY(?::text[]))`,
+    )
   })
 
   it("narrows to every selected client via one parameterized array", async () => {
@@ -100,7 +122,15 @@ describe("getTaskCountsSummary", () => {
 
     const [strings, ...values] = firstCall()
     const sql = strings.join("?")
-    expect(values).toEqual(["user-1", ["c1", "c2"], ["c1", "c2"], null, null])
+    expect(values).toEqual([
+      "user-1",
+      ["c1", "c2"],
+      ["c1", "c2"],
+      null,
+      null,
+      null,
+      null,
+    ])
     expect(sql).toContain('t."clientId" = ANY(')
     expect(sql).toContain("::text[]")
   })
@@ -119,6 +149,8 @@ describe("getTaskCountsSummary", () => {
       ["c1", "c2"],
       ["p1"],
       ["p1"],
+      null,
+      null,
     ])
     expect(sql).toContain(
       `AND (?::text[] IS NULL OR t."clientId" = ANY(?::text[])) AND (?::text[] IS NULL OR t."projectId" = ANY(?::text[]))`,

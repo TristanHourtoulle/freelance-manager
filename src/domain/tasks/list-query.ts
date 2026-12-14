@@ -26,7 +26,7 @@ export type TaskStatusFilter = z.infer<typeof taskStatusSchema>
  * after deduplication: it can only trip on a list that already has an unknown
  * value, which the enum rejects first — it is a guard, not the main check.
  */
-function enumListParamSchema<T extends z.ZodEnum>(item: T, max: number) {
+function enumListParamSchema<T extends z.ZodType<string, string>>(item: T, max: number) {
   return z
     .string()
     .transform((value) =>
