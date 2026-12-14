@@ -46,6 +46,7 @@ afterAll(async () => {
 })
 
 beforeEach(async () => {
+  delete process.env.NEXT_PUBLIC_APP_URL
   await truncateAll(ctx.prisma, ctx.schema)
   currentUser = await makeUser(ctx.prisma)
 })
