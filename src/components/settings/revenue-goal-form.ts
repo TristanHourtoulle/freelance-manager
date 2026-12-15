@@ -1,3 +1,5 @@
+import { toCents } from "@/lib/money"
+
 export const MAX_REVENUE_GOAL = 10_000_000
 
 const MAX_REVENUE_GOAL_CENTS = MAX_REVENUE_GOAL * 100
@@ -55,7 +57,7 @@ export function parseRevenueGoalInput(raw: string): RevenueGoalParseResult {
  * @returns The goal in integer cents, or `null` when there is no goal.
  */
 export function goalToCents(goal: number | null): number | null {
-  return goal === null ? null : Math.round(goal * 100)
+  return goal === null ? null : toCents(goal)
 }
 
 /**
