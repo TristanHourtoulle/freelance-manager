@@ -50,6 +50,11 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  experimental: {
+    // Production was serving stale CSS (missing label-color-picker styles)
+    // from the persisted Turbopack build cache; force a clean build instead.
+    turbopackFileSystemCacheForBuild: false,
+  },
   ...(process.env.INTEGRATION_TEST_SERVER
     ? { distDir: ".next-integration" }
     : {}),
