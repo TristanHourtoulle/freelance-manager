@@ -1,7 +1,8 @@
-import { execFileSync } from "node:child_process"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { runTzFixture } from "@/test/run-tz-fixture"
 
 vi.mock("@/lib/api", () => ({
   decimalToNumber: (d: number | null | undefined) => (d == null ? null : d),
@@ -358,18 +359,12 @@ describe("computeDashboardKpis", () => {
    */
   it("produces the correct January/March keys under a UTC+2 process timezone", () => {
     const scriptPath = path.join(__dirname, "kpis.tz-fixture.ts")
-    const tsxBin = path.resolve(process.cwd(), "node_modules/.bin/tsx")
 
-    const stdout = execFileSync(tsxBin, [scriptPath], {
-      env: {
-        ...process.env,
-        TZ: "Europe/Paris",
-        NODE_OPTIONS: "--conditions=react-server",
-      },
-      encoding: "utf8",
+    const result = runTzFixture(scriptPath, "Europe/Paris", {
+      NODE_OPTIONS: "--conditions=react-server",
     })
 
-    expect(JSON.parse(stdout)).toEqual([
+    expect(result).toEqual([
       { month: "août", total: 0, isCurrent: false },
       { month: "sept.", total: 0, isCurrent: false },
       { month: "oct.", total: 0, isCurrent: false },

@@ -1,8 +1,8 @@
-import { execFileSync } from "node:child_process"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 
+import { runTzFixture } from "@/test/run-tz-fixture"
 import {
   buildRevenueGoal,
   centsToEuros,
@@ -265,14 +265,8 @@ describe("buildRevenueGoal", () => {
 
   it("should give the same result under a non-UTC process timezone", () => {
     const scriptPath = path.join(__dirname, "revenue-goal.tz-fixture.ts")
-    const tsxBin = path.resolve(process.cwd(), "node_modules/.bin/tsx")
 
-    const stdout = execFileSync(tsxBin, [scriptPath], {
-      env: { ...process.env, TZ: "Pacific/Auckland" },
-      encoding: "utf8",
-    })
-
-    expect(JSON.parse(stdout)).toEqual({
+    expect(runTzFixture(scriptPath, "Pacific/Auckland")).toEqual({
       target: 5000,
       collected: 1500,
       percent: 30,
