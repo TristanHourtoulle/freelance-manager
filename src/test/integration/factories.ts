@@ -364,6 +364,7 @@ export interface MakeUserSettingsOptions {
   lateFeeAnnualRate?: number
   defaultPaymentDays?: number
   workingDaysPerWeek?: number
+  monthlyRevenueGoal?: number | null
 }
 
 /**
@@ -384,6 +385,7 @@ export async function makeUserSettings(
     lateFeeAnnualRate: options.lateFeeAnnualRate,
     defaultPaymentDays: options.defaultPaymentDays,
     workingDaysPerWeek: options.workingDaysPerWeek,
+    monthlyRevenueGoal: options.monthlyRevenueGoal,
   }
   return prisma.userSettings.upsert({
     where: { userId: options.userId },
