@@ -76,6 +76,14 @@ export interface DashboardDTO {
     }[]
   }
   lastSync: string | null
+  goal: {
+    target: number | null // euros, null si pas d'objectif
+    collected: number // euros encaissés ce mois (paidAt dans le mois UTC courant)
+    percent: number | null // collected / target * 100, 1 décimale, NON plafonné (peut dépasser 100) ; null si pas d'objectif
+    projected: number | null // collected / daysElapsed * daysInMonth, arrondi au centime ; null si pas d'objectif
+    daysElapsed: number // jour UTC du mois courant, 1..31 (jour en cours inclus)
+    daysInMonth: number // 28..31
+  }
 }
 
 export function useDashboard() {

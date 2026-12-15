@@ -11,7 +11,9 @@ import {
   formatWorkloadDays,
 } from "@/domain/capacity/workload"
 import { countEstimatedPipelineTasks } from "@/domain/dashboard/triage"
+import { EMPTY_GOAL } from "@/domain/dashboard/revenue-goal-view"
 import { TriageQueue } from "@/components/dashboard/triage-queue"
+import { RevenueGoalCard } from "@/components/dashboard/revenue-goal-card"
 import {
   InProgressCard,
   LastSyncLine,
@@ -222,6 +224,8 @@ export function MobileDashboardPage() {
               unestimatedCount={kpi.unestimatedCount}
               pipelineCount={kpi.pipelineCount}
             />
+
+            <RevenueGoalCard goal={data?.goal ?? EMPTY_GOAL} />
 
             <MoneyTiles kpi={kpi} capacity={capacity} year={year} />
 
