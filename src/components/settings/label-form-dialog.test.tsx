@@ -117,6 +117,21 @@ describe("LabelFormDialog", () => {
     expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ color: "#a855f7" })
   })
 
+  it("should render the 10 palette radios and move the check to the clicked one", async () => {
+    render(<LabelFormDialog label={existing} onClose={vi.fn()} />)
+
+    const radios = screen.getAllByRole("radio")
+    expect(radios).toHaveLength(10)
+    expect(screen.getByRole("radio", { name: /Rouge/i })).toBeChecked()
+
+    fireEvent.click(screen.getByRole("radio", { name: /Violet/i }))
+
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: /Violet/i })).toBeChecked(),
+    )
+    expect(screen.getByRole("radio", { name: /Rouge/i })).not.toBeChecked()
+  })
+
   it("should close without calling the API when nothing changed", async () => {
     const onClose = vi.fn()
     render(<LabelFormDialog label={existing} onClose={onClose} />)

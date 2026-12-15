@@ -2224,30 +2224,42 @@ textarea {
 }
 .label-color-picker {
   display: grid;
-  grid-template-columns: repeat(5, 28px);
-  gap: 8px;
+  grid-template-columns: repeat(5, 32px);
+  gap: 10px;
+  width: fit-content;
 }
-.label-color-swatch {
+.label-color-picker .label-color-swatch {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  min-width: 0;
+  margin: 0;
   padding: 0;
   border: 2px solid transparent;
   border-radius: var(--radius-pill);
-  color: var(--text-0);
+  color: #fff;
   cursor: pointer;
+  transition:
+    transform 0.1s,
+    box-shadow 0.1s;
 }
-.label-color-swatch:hover {
-  border-color: var(--bg-hover);
+.label-color-picker .label-color-swatch:hover {
+  transform: scale(1.08);
 }
-.label-color-swatch.is-selected {
+.label-color-picker .label-color-swatch.is-selected {
   border-color: var(--text-0);
+  box-shadow: 0 0 0 2px var(--accent);
 }
-.label-color-swatch:focus-visible {
+.label-color-picker .label-color-swatch:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: 3px;
 }
 
 .filter-pop-empty {
