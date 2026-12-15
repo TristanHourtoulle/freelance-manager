@@ -10,6 +10,7 @@
     "test": "vitest run --project=node --project=jsdom",
     "test:watch": "vitest --project=node --project=jsdom",
     "test:integration": "vitest run --project=integration",
+    "test-account": "tsx scripts/create-test-account.ts",
     "prepare": "husky"
   },
   "dependencies": {
@@ -69,6 +70,7 @@
       "prettier --write"
     ]
   },
+  "packageManager": "pnpm@9.15.9",
   "engines": {
     "node": ">=20"
   }

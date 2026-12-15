@@ -4,20 +4,19 @@
 
 import { PrismaClient } from "../src/generated/prisma/client"
 import { PrismaPg } from "@prisma/adapter-pg"
+import { DEMO_EMAIL, DEMO_NAME, DEMO_USER_ID } from "./demo-user"
 
 const adapter = new PrismaPg({
   connectionString: process.env.DATABASE_URL,
 })
 const prisma = new PrismaClient({ adapter })
 
-const DEMO_EMAIL = "demo@freelance.local"
-const DEMO_NAME = "Tristan Hourtoulle"
-
 async function main() {
   const user = await prisma.user.upsert({
-    where: { email: DEMO_EMAIL },
+    // Keyed by id, not email: the test-account script may change the email.
+    where: { id: DEMO_USER_ID },
     update: { name: DEMO_NAME },
-    create: { id: "demo-user", email: DEMO_EMAIL, name: DEMO_NAME },
+    create: { id: DEMO_USER_ID, email: DEMO_EMAIL, name: DEMO_NAME },
   })
 
   await prisma.userSettings.upsert({
