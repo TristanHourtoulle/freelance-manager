@@ -12,6 +12,7 @@ export interface SettingsDTO {
   workingDaysPerWeek: number
   lateFeeFixedAmount: number
   lateFeeAnnualRate: number
+  monthlyRevenueGoal: number | null
   hasLinearToken: boolean
   linearTokenPreview: string | null
   linearLastSyncedAt: string | null
@@ -23,6 +24,7 @@ export interface SettingsUpdateBody {
   workingDaysPerWeek?: number
   lateFeeFixedAmount?: number
   lateFeeAnnualRate?: number
+  monthlyRevenueGoal?: number | null
 }
 
 export function useSettings() {
@@ -50,6 +52,7 @@ export function useUpdateSettings() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.settings() })
       qc.invalidateQueries({ queryKey: qk.dashboard() })
+      qc.invalidateQueries({ queryKey: qk.analyticsAll() })
       qc.invalidateQueries({ queryKey: qk.projects() })
       toast({
         variant: "success",
