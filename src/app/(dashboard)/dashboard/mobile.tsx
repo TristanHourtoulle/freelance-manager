@@ -12,6 +12,7 @@ import {
 } from "@/domain/capacity/workload"
 import { countEstimatedPipelineTasks } from "@/domain/dashboard/triage"
 import { TriageQueue } from "@/components/dashboard/triage-queue"
+import { RevenueGoalCard } from "@/components/dashboard/revenue-goal-card"
 import {
   InProgressCard,
   LastSyncLine,
@@ -51,6 +52,15 @@ const EMPTY_AGING: DashboardDTO["pipelineAging"] = {
 }
 
 const EMPTY_IN_PROGRESS: DashboardDTO["inProgress"] = { count: 0, top: [] }
+
+const EMPTY_GOAL: DashboardDTO["goal"] = {
+  target: null,
+  collected: 0,
+  percent: null,
+  projected: null,
+  daysElapsed: 1,
+  daysInMonth: 30,
+}
 
 const TILE_GRID = {
   display: "grid",
@@ -222,6 +232,8 @@ export function MobileDashboardPage() {
               unestimatedCount={kpi.unestimatedCount}
               pipelineCount={kpi.pipelineCount}
             />
+
+            <RevenueGoalCard goal={data?.goal ?? EMPTY_GOAL} />
 
             <MoneyTiles kpi={kpi} capacity={capacity} year={year} />
 

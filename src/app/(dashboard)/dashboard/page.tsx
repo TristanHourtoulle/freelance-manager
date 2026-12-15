@@ -5,6 +5,7 @@ import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
 import { Icon } from "@/components/ui/icon"
 import { TriageQueue } from "@/components/dashboard/triage-queue"
+import { RevenueGoalCard } from "@/components/dashboard/revenue-goal-card"
 import {
   InProgressCard,
   LastSyncLine,
@@ -70,6 +71,15 @@ const EMPTY_AGING: DashboardDTO["pipelineAging"] = {
 }
 
 const EMPTY_IN_PROGRESS: DashboardDTO["inProgress"] = { count: 0, top: [] }
+
+const EMPTY_GOAL: DashboardDTO["goal"] = {
+  target: null,
+  collected: 0,
+  percent: null,
+  projected: null,
+  daysElapsed: 1,
+  daysInMonth: 30,
+}
 
 export default function DashboardPage() {
   const isMobile = useIsMobile()
@@ -203,6 +213,7 @@ function DesktopDashboardPage() {
             />
 
             <div className="col" style={{ gap: 18 }}>
+              <RevenueGoalCard goal={data?.goal ?? EMPTY_GOAL} />
               <InProgressCard inProgress={inProgress} />
               <RecentDoneCard tasks={recentTasks} />
               <LastSyncLine lastSync={data?.lastSync ?? null} />
@@ -243,6 +254,15 @@ function DashboardSkeleton() {
           </div>
         </div>
         <div className="col" style={{ gap: 18 }}>
+          <div className="card">
+            <Skeleton width="45%" height={16} />
+            <div className="mt-4">
+              <Skeleton width="60%" height={22} />
+            </div>
+            <div className="mt-4">
+              <Skeleton height={6} radius="99px" />
+            </div>
+          </div>
           <div className="card">
             <Skeleton width="40%" height={16} />
             <div className="col mt-4">
