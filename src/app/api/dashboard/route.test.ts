@@ -133,9 +133,11 @@ function mockPaymentTotals(
     revenue_month: 0,
     revenue_year: 0,
   },
+  centsRows: { month: Date; cents: bigint }[] = [],
 ) {
   queryRaw.mockImplementation((strings: TemplateStringsArray) => {
     const sql = strings.join("")
+    if (sql.includes("AS cents")) return Promise.resolve(centsRows)
     return Promise.resolve(sql.includes("date_trunc") ? [] : [totals])
   })
 }
@@ -458,6 +460,88 @@ describe("GET /api/dashboard", () => {
       warm: 0,
       stale: 1,
       undated: 1,
+    })
+  })
+
+  describe("goal block", () => {
+    const EMPTY_TOTALS = {
+      paid_count: BigInt(0),
+      paid_count_month: BigInt(0),
+      paid_count_year: BigInt(0),
+      revenue_month: 0,
+      revenue_year: 0,
+    }
+
+    async function getGoal(
+      settings: { monthlyRevenueGoal?: number | null } | null,
+      centsRows: { month: Date; cents: bigint }[],
+    ) {
+      invoiceFindMany.mockResolvedValue([])
+      mockTaskFindMany([], [])
+      userSettingsFindUnique.mockResolvedValue(settings)
+      mockPaymentTotals(EMPTY_TOTALS, centsRows)
+      const { GET } = await import("./route")
+      const body = await (await GET()).json()
+      return body.goal
+    }
+
+    it("should return null target, percent and projected when no goal is set", async () => {
+      const goal = await getGoal(
+        { monthlyRevenueGoal: null },
+        [{ month: new Date(Date.UTC(2026, 2, 1)), cents: BigInt(123486) }],
+      )
+
+      expect(goal.target).toBeNull()
+      expect(goal.percent).toBeNull()
+      expect(goal.projected).toBeNull()
+      expect(goal.collected).toBe(1234.86)
+      expect(goal.daysInMonth).toBe(31)
+    })
+
+    it("should return a zeroed goal when the user has no settings row", async () => {
+      const goal = await getGoal(null, [])
+
+      expect(goal).toMatchObject({
+        target: null,
+        collected: 0,
+        percent: null,
+        projected: null,
+      })
+    })
+
+    it("should compute percent and projection from exact cents when a goal is set", async () => {
+      const goal = await getGoal(
+        { monthlyRevenueGoal: 2000 },
+        [{ month: new Date(Date.UTC(2026, 2, 1)), cents: BigInt(123486) }],
+      )
+
+      expect(goal.target).toBe(2000)
+      expect(goal.collected).toBe(1234.86)
+      expect(goal.percent).toBe(61.7)
+      expect(goal.daysElapsed).toBe(15)
+      expect(goal.projected).toBe(2552.04)
+    })
+
+    it("should not cap percent when the goal is exceeded", async () => {
+      const goal = await getGoal(
+        { monthlyRevenueGoal: 1000 },
+        [{ month: new Date(Date.UTC(2026, 2, 1)), cents: BigInt(250000) }],
+      )
+
+      expect(goal.percent).toBe(250)
+    })
+
+    it("should ignore rows of other months and query from the UTC month start", async () => {
+      const goal = await getGoal({ monthlyRevenueGoal: 1000 }, [
+        { month: new Date(Date.UTC(2026, 1, 1)), cents: BigInt(99999) },
+      ])
+      expect(goal.collected).toBe(0)
+
+      const centsCall = queryRaw.mock.calls.find((c) =>
+        (c[0] as TemplateStringsArray).join("").includes("AS cents"),
+      )
+      expect(centsCall?.[1]).toBe("user-1")
+      expect(centsCall?.[2]).toEqual(new Date(Date.UTC(2026, 2, 1)))
     })
   })
 

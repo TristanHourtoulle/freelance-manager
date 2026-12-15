@@ -56,6 +56,8 @@ function patchRequest(body: Record<string, unknown>): Request {
 interface SettingsResponse {
   lateFeeFixedAmount: number
   lateFeeAnnualRate: number
+  defaultPaymentDays: number
+  monthlyRevenueGoal: number | null
 }
 
 describe("GET /api/settings (integration)", () => {
@@ -90,6 +92,48 @@ describe("PATCH /api/settings (integration)", () => {
     const res = await PATCH(patchRequest({ lateFeeAnnualRate: 1.5 }))
 
     expect(res.status).toBe(400)
+  })
+
+  it("returns a null monthly revenue goal by default", async () => {
+    const { GET } = await import("./route")
+    const body = (await (await GET()).json()) as SettingsResponse
+
+    expect(body.monthlyRevenueGoal).toBeNull()
+  })
+
+  it("persists the monthly revenue goal, then clears it with null", async () => {
+    const { GET, PATCH } = await import("./route")
+
+    const setRes = await PATCH(patchRequest({ monthlyRevenueGoal: 1500.5 }))
+    expect(setRes.status).toBe(200)
+    const afterSet = (await (await GET()).json()) as SettingsResponse
+    expect(afterSet.monthlyRevenueGoal).toBe(1500.5)
+
+    const clearRes = await PATCH(patchRequest({ monthlyRevenueGoal: null }))
+    expect(clearRes.status).toBe(200)
+    const afterClear = (await (await GET()).json()) as SettingsResponse
+    expect(afterClear.monthlyRevenueGoal).toBeNull()
+  })
+
+  it("leaves the goal and other fields unchanged when the field is absent", async () => {
+    const { GET, PATCH } = await import("./route")
+    await PATCH(patchRequest({ monthlyRevenueGoal: 2000 }))
+    await PATCH(patchRequest({ defaultPaymentDays: 45 }))
+
+    const body = (await (await GET()).json()) as SettingsResponse
+
+    expect(body.monthlyRevenueGoal).toBe(2000)
+    expect(body.defaultPaymentDays).toBe(45)
+    expect(body.lateFeeFixedAmount).toBe(40)
+  })
+
+  it("rejects an invalid monthly revenue goal with 400", async () => {
+    const { PATCH } = await import("./route")
+
+    for (const value of [0, -5, 12.345, 10_000_001]) {
+      const res = await PATCH(patchRequest({ monthlyRevenueGoal: value }))
+      expect(res.status).toBe(400)
+    }
   })
 
   it("never lets one user's settings change leak into another user's row", async () => {

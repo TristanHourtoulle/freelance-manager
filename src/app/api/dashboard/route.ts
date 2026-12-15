@@ -15,6 +15,8 @@ import {
   clampWorkingDaysPerWeek,
   summarizeWorkload,
 } from "@/domain/capacity/workload"
+import { buildRevenueGoal } from "@/domain/goals/revenue-goal"
+import { getCollectedCentsByMonth } from "@/lib/data/revenue-goal"
 import { sweepOverdueRelances } from "@/lib/relance"
 import {
   DEFAULT_LATE_FEE_ANNUAL_RATE,
@@ -30,6 +32,10 @@ export async function GET() {
     const monthStart = new Date(today.getFullYear(), today.getMonth(), 1)
     const yearStart = new Date(today.getFullYear(), 0, 1)
     const chartStart = new Date(today.getFullYear(), today.getMonth() - 7, 1)
+    // The goal follows the UTC calendar month (contract), unlike kpi.revenueMonth.
+    const goalMonthStart = new Date(
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1),
+    )
 
     const pendingTasksWhere = PIPELINE_TASK_WHERE(user.id)
 
@@ -49,6 +55,7 @@ export async function GET() {
       inProgressTasks,
       inProgressCount,
       lastSync,
+      goalCollectedRows,
     ] = await Promise.all([
       prisma.invoice.findMany({
         where: {
@@ -167,9 +174,16 @@ export async function GET() {
           workingDaysPerWeek: true,
           lateFeeFixedAmount: true,
           lateFeeAnnualRate: true,
+          monthlyRevenueGoal: true,
         },
       }),
+      getCollectedCentsByMonth(user.id, goalMonthStart),
     ])
+
+    const collectedCents =
+      goalCollectedRows.find(
+        (row) => row.month.getTime() === goalMonthStart.getTime(),
+      )?.cents ?? 0
 
     const workload = summarizeWorkload(openTasks)
 
@@ -243,6 +257,11 @@ export async function GET() {
         })),
       },
       lastSync: lastSync?.linearLastSyncedAt?.toISOString() ?? null,
+      goal: buildRevenueGoal({
+        now: today,
+        collectedCents,
+        targetEuros: decimalToNumber(lastSync?.monthlyRevenueGoal),
+      }),
     })
   } catch (error) {
     return apiServerError(error)

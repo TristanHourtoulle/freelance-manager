@@ -10,6 +10,7 @@ import type { LabelDTO } from "@/domain/labels/types"
 import { useIsMobile } from "@/hooks/use-is-mobile"
 import { useDeleteLabel, useLabels, useUpdateLabel } from "@/hooks/use-labels"
 import { LabelFormDialog } from "./label-form-dialog"
+import { SettingsCardIcon } from "./settings-card-icon"
 
 /**
  * Builds the French sentence describing how many tasks lose a label.
@@ -148,19 +149,7 @@ export function LabelsCard() {
   return (
     <div className="card">
       <div className="row gap-12" style={{ marginBottom: 16 }}>
-        <div
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 9,
-            background: "var(--accent-soft)",
-            display: "grid",
-            placeItems: "center",
-            color: "var(--accent)",
-          }}
-        >
-          <Icon name="tag" size={18} />
-        </div>
+        <SettingsCardIcon name="tag" />
         <div className="grow">
           <div className="card-h2">Étiquettes</div>
           <div className="muted small" style={{ marginTop: 2 }}>

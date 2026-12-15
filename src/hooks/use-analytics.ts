@@ -55,6 +55,7 @@ export interface AnalyticsDTO {
     byClient: Record<string, AccuracyResult>
   }
   categoryMix: CategoryMix
+  goalTarget: number | null
 }
 
 export function useAnalytics(range: AnalyticsRange) {

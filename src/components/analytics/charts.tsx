@@ -91,6 +91,77 @@ export const Sparkline = memo(function Sparkline({
   )
 })
 
+export const AXIS_TICKS = 5
+
+/**
+ * Builds evenly spaced vertical-axis values from 0 to `max`.
+ * @param max - Top of the axis (must be positive for a meaningful scale).
+ * @returns AXIS_TICKS + 1 rounded values, from 0 up to max.
+ */
+export function buildTickValues(max: number): number[] {
+  return Array.from({ length: AXIS_TICKS + 1 }, (_, i) =>
+    Math.round((max * i) / AXIS_TICKS),
+  )
+}
+
+/**
+ * Formats a vertical-axis value, abbreviating thousands ("12k").
+ * @param t - Axis value.
+ * @returns The compact label.
+ */
+export function formatAxisTick(t: number): string {
+  return t >= 1000 ? (t / 1000).toFixed(0) + "k" : String(t)
+}
+
+interface AxisGridProps {
+  W: number
+  padL: number
+  padR: number
+  padT: number
+  innerH: number
+  tickVals: number[]
+}
+
+/** Horizontal gridlines with left-hand value labels, shared by the bar charts. */
+export function AxisGrid({
+  W,
+  padL,
+  padR,
+  padT,
+  innerH,
+  tickVals,
+}: AxisGridProps) {
+  return (
+    <>
+      {tickVals.map((t, i) => {
+        const y = padT + innerH - (innerH * i) / AXIS_TICKS
+        return (
+          <g key={i}>
+            <line
+              x1={padL}
+              y1={y}
+              x2={W - padR}
+              y2={y}
+              stroke="oklch(0.32 0.010 240 / 0.4)"
+              strokeDasharray={i === 0 ? "" : "2 4"}
+            />
+            <text
+              x={padL - 8}
+              y={y + 4}
+              textAnchor="end"
+              fontSize="10"
+              fill="oklch(0.58 0.010 240)"
+              fontFamily="JetBrains Mono"
+            >
+              {formatAxisTick(t)}
+            </text>
+          </g>
+        )
+      })}
+    </>
+  )
+}
+
 interface DualChartProps {
   months: { label: string; paid: number; issued: number; isCurrent: boolean }[]
 }
@@ -113,10 +184,7 @@ export const DualChart = memo(function DualChart({ months }: DualChartProps) {
   const innerH = H - padT - padB
   const stepX = innerW / months.length
   const barW = stepX * 0.32
-  const ticks = 5
-  const tickVals = Array.from({ length: ticks + 1 }, (_, i) =>
-    Math.round((max * i) / ticks),
-  )
+  const tickVals = buildTickValues(max)
   const linePts = months.map((m, i): [number, number] => [
     padL + i * stepX + stepX / 2,
     padT + innerH - (m.issued / max) * innerH,
@@ -139,31 +207,14 @@ export const DualChart = memo(function DualChart({ months }: DualChartProps) {
           />
         </linearGradient>
       </defs>
-      {tickVals.map((t, i) => {
-        const y = padT + innerH - (innerH * i) / ticks
-        return (
-          <g key={i}>
-            <line
-              x1={padL}
-              y1={y}
-              x2={W - padR}
-              y2={y}
-              stroke="oklch(0.32 0.010 240 / 0.4)"
-              strokeDasharray={i === 0 ? "" : "2 4"}
-            />
-            <text
-              x={padL - 8}
-              y={y + 4}
-              textAnchor="end"
-              fontSize="10"
-              fill="oklch(0.58 0.010 240)"
-              fontFamily="JetBrains Mono"
-            >
-              {t >= 1000 ? (t / 1000).toFixed(0) + "k" : t}
-            </text>
-          </g>
-        )
-      })}
+      <AxisGrid
+        W={W}
+        padL={padL}
+        padR={padR}
+        padT={padT}
+        innerH={innerH}
+        tickVals={tickVals}
+      />
       {months.map((m, i) => {
         const x = padL + i * stepX + (stepX - barW) / 2
         const h = (m.paid / max) * innerH

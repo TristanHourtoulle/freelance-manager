@@ -17,8 +17,12 @@ import {
 import {
   makeClient,
   makeInvoiceWithClaimedLateFee,
+  makeOtherUserWithGoalAndPayment,
+  makePaidInvoiceFixture,
+  makePaymentAt,
   makeUser,
   makeUserSettings,
+  useGoalTestClock,
 } from "@/test/integration/factories"
 import type { ApiUser } from "@/lib/api"
 
@@ -113,6 +117,99 @@ describe("GET /api/dashboard (integration)", () => {
     const after = (await (await GET()).json()) as DashboardResponse
 
     expect(after.kpi.lateFeeAccrued).toBeGreaterThan(before.kpi.lateFeeAccrued)
+  })
+
+  describe("goal block", () => {
+    interface GoalResponse {
+      goal: {
+        target: number | null
+        collected: number
+        percent: number | null
+        projected: number | null
+        daysElapsed: number
+        daysInMonth: number
+      }
+    }
+
+    useGoalTestClock()
+
+    async function getGoal() {
+      const { GET } = await import("./route")
+      const body = (await (await GET()).json()) as GoalResponse
+      return body.goal
+    }
+
+    it("should expose collected without target, percent or projected when no goal is set", async () => {
+      const invoice = await makePaidInvoiceFixture(ctx.prisma, currentUser.id)
+      await makePaymentAt(ctx.prisma, invoice, 10, "2026-12-03T10:00:00.000Z")
+
+      const goal = await getGoal()
+
+      expect(goal.target).toBeNull()
+      expect(goal.percent).toBeNull()
+      expect(goal.projected).toBeNull()
+      expect(goal.collected).toBe(10)
+      expect(goal.daysElapsed).toBe(15)
+      expect(goal.daysInMonth).toBe(31)
+    })
+
+    it("should sum payments to the exact cent when a goal is set", async () => {
+      await makeUserSettings(ctx.prisma, {
+        userId: currentUser.id,
+        monthlyRevenueGoal: 2000,
+      })
+      const invoice = await makePaidInvoiceFixture(ctx.prisma, currentUser.id)
+      await makePaymentAt(ctx.prisma, invoice, 0.1, "2026-12-02T10:00:00.000Z")
+      await makePaymentAt(ctx.prisma, invoice, 0.2, "2026-12-05T10:00:00.000Z")
+      await makePaymentAt(
+        ctx.prisma,
+        invoice,
+        1234.56,
+        "2026-12-09T10:00:00.000Z",
+      )
+
+      const goal = await getGoal()
+
+      expect(goal.target).toBe(2000)
+      expect(goal.collected).toBe(1234.86)
+      expect(goal.percent).toBe(61.7)
+      expect(goal.projected).toBe(2552.04)
+    })
+
+    it("should exclude a payment made at 23:59:59 UTC on the last day of the previous month", async () => {
+      const invoice = await makePaidInvoiceFixture(ctx.prisma, currentUser.id)
+      await makePaymentAt(ctx.prisma, invoice, 500, "2026-11-30T23:59:59.000Z")
+      await makePaymentAt(ctx.prisma, invoice, 7, "2026-12-10T10:00:00.000Z")
+
+      expect((await getGoal()).collected).toBe(7)
+    })
+
+    it("should include a payment made at 00:00:00 UTC on the first day of the month", async () => {
+      const invoice = await makePaidInvoiceFixture(ctx.prisma, currentUser.id)
+      await makePaymentAt(ctx.prisma, invoice, 42.42, "2026-12-01T00:00:00.000Z")
+
+      expect((await getGoal()).collected).toBe(42.42)
+    })
+
+    it("should report a percent above 100 when the goal is exceeded", async () => {
+      await makeUserSettings(ctx.prisma, {
+        userId: currentUser.id,
+        monthlyRevenueGoal: 1000,
+      })
+      const invoice = await makePaidInvoiceFixture(ctx.prisma, currentUser.id)
+      await makePaymentAt(ctx.prisma, invoice, 2500, "2026-12-04T10:00:00.000Z")
+
+      expect((await getGoal()).percent).toBe(250)
+    })
+
+    it("should ignore other users' payments and goals", async () => {
+      await makeOtherUserWithGoalAndPayment(ctx.prisma)
+
+      const goal = await getGoal()
+
+      expect(goal.target).toBeNull()
+      expect(goal.collected).toBe(0)
+    })
   })
 
   it("never mixes another user's invoices into the current user's KPIs", async () => {

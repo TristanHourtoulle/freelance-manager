@@ -41,6 +41,7 @@ export async function GET() {
       workingDaysPerWeek: settings.workingDaysPerWeek,
       lateFeeFixedAmount: decimalToNumber(settings.lateFeeFixedAmount) ?? 0,
       lateFeeAnnualRate: decimalToNumber(settings.lateFeeAnnualRate) ?? 0,
+      monthlyRevenueGoal: decimalToNumber(settings.monthlyRevenueGoal),
       hasLinearToken: Boolean(settings.linearApiTokenEncrypted),
       linearTokenPreview,
       linearLastSyncedAt: settings.linearLastSyncedAt?.toISOString() ?? null,

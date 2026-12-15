@@ -10,6 +10,10 @@ import {
   aggregateDaysByClient,
   computeEffectiveRate,
 } from "@/domain/analytics/effective-rate"
+import {
+  centsByMonthToTotals,
+  getCollectedCentsByMonth,
+} from "@/lib/data/revenue-goal"
 import { computeQuoteKpis } from "@/domain/quotes/kpis"
 import { buildConcentration } from "@/domain/analytics/concentration"
 import { buildMonthlyBuckets } from "@/domain/analytics/month-buckets"
@@ -46,10 +50,9 @@ export async function GET(req: Request) {
     const months = RANGE_MONTHS[rangeKey] ?? 12
 
     const today = new Date()
+    // UTC start so it matches the buckets built by buildMonthlyBuckets.
     const periodStart = new Date(
-      today.getFullYear(),
-      today.getMonth() - (months - 1),
-      1,
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - (months - 1), 1),
     )
 
     const [
@@ -58,8 +61,9 @@ export async function GET(req: Request) {
       clients,
       tasks,
       quotes,
-      paidByMonth,
+      collectedCentsByMonth,
       issuedByMonth,
+      settings,
     ] = await Promise.all([
       prisma.invoice.findMany({
         where: { userId: user.id, status: { not: "CANCELLED" } },
@@ -116,13 +120,7 @@ export async function GET(req: Request) {
           total: true,
         },
       }),
-      prisma.$queryRaw<{ month: Date; total: number }[]>`
-        SELECT date_trunc('month', "paidAt") AS month, SUM(amount)::float AS total
-        FROM payments
-        WHERE "userId" = ${user.id} AND "paidAt" >= ${periodStart}
-        GROUP BY 1
-        ORDER BY 1
-      `,
+      getCollectedCentsByMonth(user.id, periodStart),
       prisma.$queryRaw<{ month: Date; total: number }[]>`
         SELECT date_trunc('month', "issueDate") AS month, SUM(total)::float AS total
         FROM invoices
@@ -132,8 +130,13 @@ export async function GET(req: Request) {
         GROUP BY 1
         ORDER BY 1
       `,
+      prisma.userSettings.findUnique({
+        where: { userId: user.id },
+        select: { monthlyRevenueGoal: true },
+      }),
     ])
 
+    const paidByMonth = centsByMonthToTotals(collectedCentsByMonth)
     const monthBuckets = buildMonthlyBuckets(
       today,
       months,
@@ -385,6 +388,7 @@ export async function GET(req: Request) {
       },
       estimateAccuracy,
       categoryMix,
+      goalTarget: decimalToNumber(settings?.monthlyRevenueGoal),
     })
   } catch (error) {
     return apiServerError(error)
