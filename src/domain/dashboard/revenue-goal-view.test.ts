@@ -4,24 +4,7 @@ import {
   goalBarWidth,
   goalGapCents,
   isGoalReached,
-  toCents,
 } from "./revenue-goal-view"
-
-describe("toCents", () => {
-  it("should round to integer cents when the amount has float noise", () => {
-    expect(toCents(1234.86)).toBe(123486)
-    expect(toCents(0.1 + 0.2)).toBe(30)
-  })
-
-  it("should return 0 when the amount is not finite", () => {
-    expect(toCents(Number.NaN)).toBe(0)
-    expect(toCents(Number.POSITIVE_INFINITY)).toBe(0)
-  })
-
-  it("should return 0 when the amount is -0", () => {
-    expect(Object.is(toCents(-0), 0)).toBe(true)
-  })
-})
 
 describe("goalGapCents", () => {
   it("should be positive when the projection is under the target", () => {

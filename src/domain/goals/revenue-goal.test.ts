@@ -2,42 +2,19 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 
+import { toCents } from "@/lib/money"
 import { runTzFixture } from "@/test/run-tz-fixture"
 import {
   buildRevenueGoal,
   centsToEuros,
   daysInUtcMonth,
-  eurosToCents,
   goalPercent,
+  goalPercentFromEuros,
   projectMonthEndCents,
   utcDayOfMonth,
 } from "./revenue-goal"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-
-describe("eurosToCents", () => {
-  it("should return exact cents when the sum of floats drifts (0.1 + 0.2)", () => {
-    expect(eurosToCents(0.1 + 0.2)).toBe(30)
-  })
-
-  it("should return 123456 when given 1234.56 euros", () => {
-    expect(eurosToCents(1234.56)).toBe(123456)
-  })
-
-  it("should return 0 when given 0 or -0", () => {
-    expect(eurosToCents(0)).toBe(0)
-    expect(Object.is(eurosToCents(-0), 0)).toBe(true)
-  })
-
-  it("should keep the sign when given a negative amount", () => {
-    expect(eurosToCents(-12.34)).toBe(-1234)
-  })
-
-  it("should throw when given NaN or Infinity", () => {
-    expect(() => eurosToCents(Number.NaN)).toThrow(RangeError)
-    expect(() => eurosToCents(Number.POSITIVE_INFINITY)).toThrow(RangeError)
-  })
-})
 
 describe("centsToEuros", () => {
   it("should divide by 100 when given integer cents", () => {
@@ -136,7 +113,41 @@ describe("goalPercent", () => {
 
   it("should treat invalid collected amounts as 0", () => {
     expect(goalPercent(Number.NaN, 500000)).toBe(0)
+    expect(goalPercent(Number.POSITIVE_INFINITY, 500000)).toBe(0)
     expect(goalPercent(-100, 500000)).toBe(0)
+    expect(goalPercent(-0, 500000)).toBe(0)
+  })
+
+})
+
+describe("goalPercentFromEuros", () => {
+  it("should equal goalPercent on the converted cents when amounts are valid", () => {
+    expect(goalPercentFromEuros(1234.86, 5000)).toBe(
+      goalPercent(123486, 500000),
+    )
+    expect(goalPercentFromEuros(0.1 + 0.2, 1)).toBe(goalPercent(30, 100))
+    expect(goalPercentFromEuros(7500, 5000)).toBe(goalPercent(750000, 500000))
+  })
+
+  it("should return the same value as goalPercent when inputs are edge cases", () => {
+    const paids = [0, -0, -10, Number.NaN, Number.POSITIVE_INFINITY]
+    const goals = [null, 0, -5, Number.NaN, Number.POSITIVE_INFINITY, 5000]
+    for (const paid of paids) {
+      for (const goal of goals) {
+        expect(goalPercentFromEuros(paid, goal)).toBe(
+          goalPercent(toCents(paid), goal === null ? null : toCents(goal)),
+        )
+      }
+    }
+  })
+
+  it("should return 0 for invalid paid and null for an invalid goal", () => {
+    expect(goalPercentFromEuros(Number.NaN, 5000)).toBe(0)
+    expect(goalPercentFromEuros(-10, 5000)).toBe(0)
+    expect(Object.is(goalPercentFromEuros(-0, 5000), 0)).toBe(true)
+    expect(goalPercentFromEuros(1000, Number.NaN)).toBeNull()
+    expect(goalPercentFromEuros(1000, null)).toBeNull()
+    expect(goalPercentFromEuros(1000, 0)).toBeNull()
   })
 })
 

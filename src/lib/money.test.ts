@@ -17,10 +17,12 @@ describe("toCents", () => {
   it("should return 0 when the amount is NaN or infinite", () => {
     expect(toCents(Number.NaN)).toBe(0)
     expect(toCents(Number.POSITIVE_INFINITY)).toBe(0)
+    expect(toCents(Number.NEGATIVE_INFINITY)).toBe(0)
   })
 
-  it("should return 0 when the amount is -0 or 0", () => {
-    expect(toCents(0)).toBe(0)
-    expect(Object.is(toCents(-0) + 0, 0)).toBe(true)
+  it("should return a positive zero when the amount is 0, -0 or rounds to -0", () => {
+    expect(Object.is(toCents(0), 0)).toBe(true)
+    expect(Object.is(toCents(-0), 0)).toBe(true)
+    expect(Object.is(toCents(-0.001), 0)).toBe(true)
   })
 })
