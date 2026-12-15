@@ -1,6 +1,5 @@
 import {
   afterAll,
-  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -17,13 +16,13 @@ import {
 } from "@/test/integration/db"
 import {
   makeClient,
-  makeInvoice,
   makeInvoiceWithClaimedLateFee,
+  makeOtherUserWithGoalAndPayment,
   makePaidInvoiceFixture,
-  makePayment,
   makePaymentAt,
   makeUser,
   makeUserSettings,
+  useGoalTestClock,
 } from "@/test/integration/factories"
 import type { ApiUser } from "@/lib/api"
 
@@ -132,14 +131,7 @@ describe("GET /api/dashboard (integration)", () => {
       }
     }
 
-    beforeEach(() => {
-      vi.useFakeTimers({ toFake: ["Date"] })
-      vi.setSystemTime(new Date("2026-12-15T12:00:00.000Z"))
-    })
-
-    afterEach(() => {
-      vi.useRealTimers()
-    })
+    useGoalTestClock()
 
     async function getGoal() {
       const { GET } = await import("./route")
@@ -211,22 +203,7 @@ describe("GET /api/dashboard (integration)", () => {
     })
 
     it("should ignore other users' payments and goals", async () => {
-      const other = await makeUser(ctx.prisma)
-      await makeUserSettings(ctx.prisma, {
-        userId: other.id,
-        monthlyRevenueGoal: 9999,
-      })
-      const otherClient = await makeClient(ctx.prisma, { userId: other.id })
-      const otherInvoice = await makeInvoice(ctx.prisma, {
-        userId: other.id,
-        clientId: otherClient.id,
-      })
-      await makePayment(ctx.prisma, {
-        userId: other.id,
-        invoiceId: otherInvoice.id,
-        amount: 800,
-        paidAt: new Date("2026-12-05T10:00:00.000Z"),
-      })
+      await makeOtherUserWithGoalAndPayment(ctx.prisma)
 
       const goal = await getGoal()
 
