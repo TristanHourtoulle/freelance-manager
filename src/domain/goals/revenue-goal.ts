@@ -84,6 +84,23 @@ export function goalPercent(
 }
 
 /**
+ * Computes the share of the goal reached from euro amounts, via the shared cents conversion.
+ *
+ * @param paidEuros - Amount collected, in euros (non-finite counts as 0, negative as 0).
+ * @param goalEuros - Goal in euros, or null when there is no goal.
+ * @returns Same result as `goalPercent` on the converted cents.
+ */
+export function goalPercentFromEuros(
+  paidEuros: number,
+  goalEuros: number | null,
+): number | null {
+  return goalPercent(
+    toCents(paidEuros),
+    goalEuros === null ? null : toCents(goalEuros),
+  )
+}
+
+/**
  * Projects the month-end collected amount at the current daily pace.
  *
  * @param collectedCents - Amount collected so far, in integer cents.

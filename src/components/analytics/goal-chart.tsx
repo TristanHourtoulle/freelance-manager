@@ -5,8 +5,7 @@ import Link from "next/link"
 import { fmtEUR } from "@/lib/format"
 import type { AnalyticsDTO } from "@/hooks/use-analytics"
 import { reachedGoal } from "@/domain/analytics/goal-progress"
-import { goalPercent } from "@/domain/goals/revenue-goal"
-import { toCents } from "@/lib/money"
+import { goalPercentFromEuros } from "@/domain/goals/revenue-goal"
 import { AxisGrid, buildTickValues } from "@/components/analytics/charts"
 
 export interface GoalChartProps {
@@ -73,10 +72,7 @@ export const GoalChart = memo(function GoalChart({
           const x = padL + i * stepX + (stepX - barW) / 2
           const h = (paid / max) * innerH
           const y = padT + innerH - h
-          const percent = goalPercent(
-            toCents(paid),
-            goal === null ? null : toCents(goal),
-          )
+          const percent = goalPercentFromEuros(paid, goal)
           const reached = reachedGoal(paid, goal)
           const tooltip =
             `${m.label} : ${fmtEUR(paid)}` +

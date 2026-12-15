@@ -9,6 +9,7 @@ import {
   centsToEuros,
   daysInUtcMonth,
   goalPercent,
+  goalPercentFromEuros,
   projectMonthEndCents,
   utcDayOfMonth,
 } from "./revenue-goal"
@@ -117,20 +118,36 @@ describe("goalPercent", () => {
     expect(goalPercent(-0, 500000)).toBe(0)
   })
 
-  it("should match the Analytics chart inputs when euros go through toCents", () => {
-    // Same conversion the Analytics chart applies before calling goalPercent.
-    const fromEuros = (paid: number, goal: number | null) =>
-      goalPercent(toCents(paid), goal === null ? null : toCents(goal))
-    expect(fromEuros(1234.86, 5000)).toBe(24.7)
-    expect(fromEuros(0.1 + 0.2, 1)).toBe(30)
-    expect(fromEuros(7500, 5000)).toBe(150)
-    expect(fromEuros(-10, 5000)).toBe(0)
-    expect(fromEuros(Number.NaN, 5000)).toBe(0)
-    expect(fromEuros(1000, Number.NaN)).toBeNull()
-    expect(fromEuros(1000, null)).toBeNull()
-    expect(fromEuros(1000, 0)).toBeNull()
-    // Dashboard path (cents straight from the DB) agrees with the chart path.
-    expect(fromEuros(1234.86, 5000)).toBe(goalPercent(123486, 500000))
+})
+
+describe("goalPercentFromEuros", () => {
+  it("should equal goalPercent on the converted cents when amounts are valid", () => {
+    expect(goalPercentFromEuros(1234.86, 5000)).toBe(
+      goalPercent(123486, 500000),
+    )
+    expect(goalPercentFromEuros(0.1 + 0.2, 1)).toBe(goalPercent(30, 100))
+    expect(goalPercentFromEuros(7500, 5000)).toBe(goalPercent(750000, 500000))
+  })
+
+  it("should return the same value as goalPercent when inputs are edge cases", () => {
+    const paids = [0, -0, -10, Number.NaN, Number.POSITIVE_INFINITY]
+    const goals = [null, 0, -5, Number.NaN, Number.POSITIVE_INFINITY, 5000]
+    for (const paid of paids) {
+      for (const goal of goals) {
+        expect(goalPercentFromEuros(paid, goal)).toBe(
+          goalPercent(toCents(paid), goal === null ? null : toCents(goal)),
+        )
+      }
+    }
+  })
+
+  it("should return 0 for invalid paid and null for an invalid goal", () => {
+    expect(goalPercentFromEuros(Number.NaN, 5000)).toBe(0)
+    expect(goalPercentFromEuros(-10, 5000)).toBe(0)
+    expect(Object.is(goalPercentFromEuros(-0, 5000), 0)).toBe(true)
+    expect(goalPercentFromEuros(1000, Number.NaN)).toBeNull()
+    expect(goalPercentFromEuros(1000, null)).toBeNull()
+    expect(goalPercentFromEuros(1000, 0)).toBeNull()
   })
 })
 
