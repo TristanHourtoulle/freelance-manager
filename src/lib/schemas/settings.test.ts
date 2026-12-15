@@ -82,6 +82,47 @@ describe("settingsUpdateSchema", () => {
     })
   })
 
+  describe("monthlyRevenueGoal", () => {
+    const parse = (value: unknown) =>
+      settingsUpdateSchema.safeParse({ monthlyRevenueGoal: value })
+
+    it.each([1500, 1500.5, 0.01, 10_000_000])(
+      "should accept %s when it is a positive amount with at most 2 decimals",
+      (value) => {
+        expect(settingsUpdateSchema.parse({ monthlyRevenueGoal: value })).toEqual(
+          { monthlyRevenueGoal: value },
+        )
+      },
+    )
+
+    it.each([
+      ["0", 0],
+      ["-0", -0],
+      ["a negative number", -1],
+      ["more than 2 decimals", 1500.555],
+      ["NaN", Number.NaN],
+      ["Infinity", Number.POSITIVE_INFINITY],
+      ["-Infinity", Number.NEGATIVE_INFINITY],
+      ["above the upper bound", 10_000_001],
+      ["a numeric string", "1500"],
+      ["an empty string", ""],
+    ])("should reject %s", (_label, value) => {
+      expect(parse(value).success).toBe(false)
+    })
+
+    it("should accept null and keep it so the goal is cleared", () => {
+      expect(settingsUpdateSchema.parse({ monthlyRevenueGoal: null })).toEqual({
+        monthlyRevenueGoal: null,
+      })
+    })
+
+    it("should leave the field out when it is absent", () => {
+      expect(settingsUpdateSchema.parse({})).not.toHaveProperty(
+        "monthlyRevenueGoal",
+      )
+    })
+  })
+
   it("parses successfully when both late-fee fields are omitted", () => {
     expect(settingsUpdateSchema.parse({})).toEqual({})
   })
