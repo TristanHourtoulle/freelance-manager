@@ -19,6 +19,7 @@ import {
   formatWorkloadDays,
 } from "@/domain/capacity/workload"
 import { countEstimatedPipelineTasks } from "@/domain/dashboard/triage"
+import { EMPTY_GOAL } from "@/domain/dashboard/revenue-goal-view"
 import { useIsMobile } from "@/hooks/use-is-mobile"
 import { MobilePageSkeleton } from "@/components/mobile/mobile-page-skeleton"
 
@@ -71,15 +72,6 @@ const EMPTY_AGING: DashboardDTO["pipelineAging"] = {
 }
 
 const EMPTY_IN_PROGRESS: DashboardDTO["inProgress"] = { count: 0, top: [] }
-
-const EMPTY_GOAL: DashboardDTO["goal"] = {
-  target: null,
-  collected: 0,
-  percent: null,
-  projected: null,
-  daysElapsed: 1,
-  daysInMonth: 30,
-}
 
 export default function DashboardPage() {
   const isMobile = useIsMobile()

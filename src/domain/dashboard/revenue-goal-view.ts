@@ -1,3 +1,15 @@
+import type { DashboardDTO } from "@/hooks/use-dashboard"
+
+/** Placeholder goal used while the dashboard payload is not loaded. */
+export const EMPTY_GOAL: DashboardDTO["goal"] = {
+  target: null,
+  collected: 0,
+  percent: null,
+  projected: null,
+  daysElapsed: 1,
+  daysInMonth: 30,
+}
+
 const PERCENT_FORMAT = new Intl.NumberFormat("fr-FR", {
   maximumFractionDigits: 1,
 })
