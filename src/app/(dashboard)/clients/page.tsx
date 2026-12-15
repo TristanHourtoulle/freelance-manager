@@ -19,7 +19,7 @@ import {
 } from "@/hooks/use-clients"
 import { useInvoices } from "@/hooks/use-invoices"
 import { useProjects } from "@/hooks/use-projects"
-import { fmtEUR, initials, avatarColor } from "@/lib/format"
+import { fmtClientCount, fmtEUR, initials, avatarColor } from "@/lib/format"
 import { useIsMobile } from "@/hooks/use-is-mobile"
 import { InfiniteScrollSentinel } from "@/components/ui/infinite-scroll-sentinel"
 import { SkeletonCard, SkeletonRow } from "@/components/ui/skeleton"
@@ -276,6 +276,16 @@ function DesktopClientsPage() {
           />
         </div>
       </div>
+
+      {!isPending && (
+        <div
+          className="muted small"
+          aria-live="polite"
+          style={{ marginBottom: 12 }}
+        >
+          {fmtClientCount(filtered.length)}
+        </div>
+      )}
 
       {isPending ? (
         view === "grid" ? (

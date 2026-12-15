@@ -9,7 +9,35 @@ import {
   avatarColor,
   fmtSharePct,
   fmtRatio,
+  fmtClientCount,
 } from "@/lib/format"
+
+describe("fmtClientCount", () => {
+  it("should use the singular when the count is 0", () => {
+    expect(fmtClientCount(0)).toBe("0 client")
+  })
+
+  it("should use the singular when the count is 1", () => {
+    expect(fmtClientCount(1)).toBe("1 client")
+  })
+
+  it("should use the plural when the count is 2 or more", () => {
+    expect(fmtClientCount(2)).toBe("2 clients")
+    expect(fmtClientCount(120)).toBe("120 clients")
+  })
+
+  it("should fall back to 0 client when the count is NaN, infinite or negative", () => {
+    expect(fmtClientCount(Number.NaN)).toBe("0 client")
+    expect(fmtClientCount(Number.POSITIVE_INFINITY)).toBe("0 client")
+    expect(fmtClientCount(-3)).toBe("0 client")
+    expect(fmtClientCount(-0)).toBe("0 client")
+  })
+
+  it("should truncate a non-integer count", () => {
+    expect(fmtClientCount(1.9)).toBe("1 client")
+    expect(fmtClientCount(2.5)).toBe("2 clients")
+  })
+})
 
 describe("fmtEUR", () => {
   it("formats integers with euro sign", () => {

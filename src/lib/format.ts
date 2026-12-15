@@ -140,4 +140,16 @@ export function avatarColor(seed: string): string {
   return AVATAR_GRADIENTS[idx] as string
 }
 
+/**
+ * Format a client count with correct French pluralization (0 and 1 are singular).
+ * Invalid input (NaN, infinite, negative) is treated as 0; fractions are truncated.
+ *
+ * @param count - Number of clients to display.
+ * @returns A label such as "0 client", "1 client" or "12 clients".
+ */
+export function fmtClientCount(count: number): string {
+  const n = Number.isFinite(count) && count > 0 ? Math.trunc(count) : 0
+  return `${n} client${n >= 2 ? "s" : ""}`
+}
+
 void NBSP
