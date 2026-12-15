@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -203,7 +203,10 @@ describe("CreateTaskDialog", () => {
     await waitForProjects()
 
     await user.click(projectTrigger())
-    await user.type(screen.getByPlaceholderText("Rechercher un projet…"), "open")
+    await user.type(
+      screen.getByPlaceholderText("Rechercher un projet…"),
+      "open",
+    )
 
     expect(screen.getAllByRole("option")).toHaveLength(1)
     expect(
@@ -271,7 +274,9 @@ describe("CreateTaskDialog", () => {
     renderDialog({})
 
     expect(await screen.findByText(/Aucun projet disponible/)).toBeVisible()
-    expect(screen.getByRole("button", { name: "Créer la tâche" })).toBeDisabled()
+    expect(
+      screen.getByRole("button", { name: "Créer la tâche" }),
+    ).toBeDisabled()
   })
 
   it("should require a project and a title when submitting an empty form", async () => {
@@ -447,15 +452,23 @@ describe("CreateTaskDialog", () => {
 
     await user.type(screen.getByLabelText(/Titre/), "Tâche")
     await user.click(await screen.findByRole("button", { name: /^Étiquettes/ }))
+    // Query the options once: every ByRole lookup recomputes styles and
+    // accessible names in jsdom, and 21 document-wide lookups made this the
+    // slowest test of the suite, timing out under load.
+    const listbox = await screen.findByRole("listbox")
+    await within(listbox).findByRole("option", { name: /Tag 21/ })
+    const options = within(listbox).getAllByRole("option")
     for (const label of many) {
-      await user.click(
-        await screen.findByRole("option", { name: new RegExp(label.name) }),
-      )
+      const option = options.find((o) => o.textContent?.includes(label.name))
+      if (!option) throw new Error(`missing option ${label.name}`)
+      await user.click(option)
     }
     await user.click(screen.getByRole("button", { name: "Créer la tâche" }))
 
     expect(
-      await screen.findByText("Une tâche ne peut pas avoir plus de 20 étiquettes."),
+      await screen.findByText(
+        "Une tâche ne peut pas avoir plus de 20 étiquettes.",
+      ),
     ).toBeVisible()
     expect(postedBody()).toBeNull()
   })
@@ -514,7 +527,11 @@ describe("CreateTaskDialog", () => {
           return new Promise<Response>((resolve) => {
             release = resolve
           })
-        return jsonResponse({ data: PROJECTS, nextCursor: null, hasMore: false })
+        return jsonResponse({
+          data: PROJECTS,
+          nextCursor: null,
+          hasMore: false,
+        })
       }),
     )
     const user = userEvent.setup()
