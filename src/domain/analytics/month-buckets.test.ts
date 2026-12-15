@@ -1,8 +1,8 @@
-import { execFileSync } from "node:child_process"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 
+import { runTzFixture } from "@/test/run-tz-fixture"
 import { buildMonthlyBuckets, type MonthTotalRow } from "./month-buckets"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -72,14 +72,8 @@ describe("buildMonthlyBuckets", () => {
    */
   it("produces the correct July/August/September keys under a UTC+2 process timezone", () => {
     const scriptPath = path.join(__dirname, "month-buckets.tz-fixture.ts")
-    const tsxBin = path.resolve(process.cwd(), "node_modules/.bin/tsx")
 
-    const stdout = execFileSync(tsxBin, [scriptPath], {
-      env: { ...process.env, TZ: "Europe/Paris" },
-      encoding: "utf8",
-    })
-
-    expect(JSON.parse(stdout)).toEqual([
+    expect(runTzFixture(scriptPath, "Europe/Paris")).toEqual([
       { label: "juil.", paid: 1000, issued: 0, isCurrent: false },
       { label: "août", paid: 3550, issued: 0, isCurrent: false },
       { label: "sept.", paid: 954.94, issued: 0, isCurrent: true },
