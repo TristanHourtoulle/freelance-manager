@@ -113,54 +113,28 @@ export function formatAxisTick(t: number): string {
   return t >= 1000 ? (t / 1000).toFixed(0) + "k" : String(t)
 }
 
-interface DualChartProps {
-  months: { label: string; paid: number; issued: number; isCurrent: boolean }[]
+interface AxisGridProps {
+  W: number
+  padL: number
+  padR: number
+  padT: number
+  innerH: number
+  tickVals: number[]
 }
 
-/** Stacked dual chart: bars for "paid" + smooth line for "issued". */
-export const DualChart = memo(function DualChart({ months }: DualChartProps) {
-  if (!months.length) return null
-  let max = 1
-  for (const m of months) {
-    if (m.paid > max) max = m.paid
-    if (m.issued > max) max = m.issued
-  }
-  const W = 900,
-    H = 280,
-    padL = 50,
-    padR = 16,
-    padT = 16,
-    padB = 30
-  const innerW = W - padL - padR
-  const innerH = H - padT - padB
-  const stepX = innerW / months.length
-  const barW = stepX * 0.32
-  const ticks = AXIS_TICKS
-  const tickVals = buildTickValues(max)
-  const linePts = months.map((m, i): [number, number] => [
-    padL + i * stepX + stepX / 2,
-    padT + innerH - (m.issued / max) * innerH,
-  ])
-  const linePath = linePts
-    .map(
-      (p, i) => (i === 0 ? "M" : "L") + p[0].toFixed(1) + " " + p[1].toFixed(1),
-    )
-    .join(" ")
-
+/** Horizontal gridlines with left-hand value labels, shared by the bar charts. */
+export function AxisGrid({
+  W,
+  padL,
+  padR,
+  padT,
+  innerH,
+  tickVals,
+}: AxisGridProps) {
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: 280 }}>
-      <defs>
-        <linearGradient id="barpaid" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="oklch(0.86 0.19 128)" stopOpacity="1" />
-          <stop
-            offset="100%"
-            stopColor="oklch(0.86 0.19 128)"
-            stopOpacity="0.55"
-          />
-        </linearGradient>
-      </defs>
+    <>
       {tickVals.map((t, i) => {
-        const y = padT + innerH - (innerH * i) / ticks
+        const y = padT + innerH - (innerH * i) / AXIS_TICKS
         return (
           <g key={i}>
             <line
@@ -184,6 +158,63 @@ export const DualChart = memo(function DualChart({ months }: DualChartProps) {
           </g>
         )
       })}
+    </>
+  )
+}
+
+interface DualChartProps {
+  months: { label: string; paid: number; issued: number; isCurrent: boolean }[]
+}
+
+/** Stacked dual chart: bars for "paid" + smooth line for "issued". */
+export const DualChart = memo(function DualChart({ months }: DualChartProps) {
+  if (!months.length) return null
+  let max = 1
+  for (const m of months) {
+    if (m.paid > max) max = m.paid
+    if (m.issued > max) max = m.issued
+  }
+  const W = 900,
+    H = 280,
+    padL = 50,
+    padR = 16,
+    padT = 16,
+    padB = 30
+  const innerW = W - padL - padR
+  const innerH = H - padT - padB
+  const stepX = innerW / months.length
+  const barW = stepX * 0.32
+  const tickVals = buildTickValues(max)
+  const linePts = months.map((m, i): [number, number] => [
+    padL + i * stepX + stepX / 2,
+    padT + innerH - (m.issued / max) * innerH,
+  ])
+  const linePath = linePts
+    .map(
+      (p, i) => (i === 0 ? "M" : "L") + p[0].toFixed(1) + " " + p[1].toFixed(1),
+    )
+    .join(" ")
+
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: 280 }}>
+      <defs>
+        <linearGradient id="barpaid" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="oklch(0.86 0.19 128)" stopOpacity="1" />
+          <stop
+            offset="100%"
+            stopColor="oklch(0.86 0.19 128)"
+            stopOpacity="0.55"
+          />
+        </linearGradient>
+      </defs>
+      <AxisGrid
+        W={W}
+        padL={padL}
+        padR={padR}
+        padT={padT}
+        innerH={innerH}
+        tickVals={tickVals}
+      />
       {months.map((m, i) => {
         const x = padL + i * stepX + (stepX - barW) / 2
         const h = (m.paid / max) * innerH

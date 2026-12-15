@@ -5,11 +5,7 @@ import Link from "next/link"
 import { fmtEUR } from "@/lib/format"
 import type { AnalyticsDTO } from "@/hooks/use-analytics"
 import { goalPercent, reachedGoal } from "@/domain/analytics/goal-progress"
-import {
-  AXIS_TICKS,
-  buildTickValues,
-  formatAxisTick,
-} from "@/components/analytics/charts"
+import { AxisGrid, buildTickValues } from "@/components/analytics/charts"
 
 export interface GoalChartProps {
   months: AnalyticsDTO["months"]
@@ -62,31 +58,14 @@ export const GoalChart = memo(function GoalChart({
         role="img"
         aria-label="CA encaissé par mois comparé à l'objectif"
       >
-        {tickVals.map((t, i) => {
-          const y = padT + innerH - (innerH * i) / AXIS_TICKS
-          return (
-            <g key={i}>
-              <line
-                x1={padL}
-                y1={y}
-                x2={W - padR}
-                y2={y}
-                stroke="oklch(0.32 0.010 240 / 0.4)"
-                strokeDasharray={i === 0 ? "" : "2 4"}
-              />
-              <text
-                x={padL - 8}
-                y={y + 4}
-                textAnchor="end"
-                fontSize="10"
-                fill={MUTED}
-                fontFamily="JetBrains Mono"
-              >
-                {formatAxisTick(t)}
-              </text>
-            </g>
-          )
-        })}
+        <AxisGrid
+          W={W}
+          padL={padL}
+          padR={padR}
+          padT={padT}
+          innerH={innerH}
+          tickVals={tickVals}
+        />
         {months.map((m, i) => {
           const paid = Number.isFinite(m.paid) && m.paid > 0 ? m.paid : 0
           const x = padL + i * stepX + (stepX - barW) / 2
