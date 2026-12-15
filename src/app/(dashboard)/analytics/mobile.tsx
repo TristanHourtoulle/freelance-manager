@@ -21,6 +21,7 @@ import {
   Sparkline,
   ThroughputChart,
 } from "@/components/analytics/charts"
+import { GoalChart } from "@/components/analytics/goal-chart"
 import { MobilePageSkeleton } from "@/components/mobile/mobile-page-skeleton"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { ANALYTICS_RANGE_OPTIONS } from "./page"
@@ -65,6 +66,9 @@ function nonFreelanceColor(share: number | null): string | undefined {
 export function MobileAnalyticsPage() {
   const [range, setRange] = useState<AnalyticsRange>("12m")
   const { data, isLoading } = useAnalytics(range)
+  // The goal chart always shows 12 months; the query is cached per range.
+  const { data: data12m } = useAnalytics("12m")
+  const goalData = range === "12m" ? data : data12m
   const monthsCount = range === "3m" ? 3 : range === "6m" ? 6 : 12
 
   if (isLoading || !data) {
@@ -159,6 +163,21 @@ export function MobileAnalyticsPage() {
               data={months.map((m) => m.paid)}
               width={320}
               height={64}
+            />
+          </div>
+
+          <div className="card">
+            <div className="card-title">CA encaissé vs objectif</div>
+            <div
+              className="xs muted"
+              style={{ marginTop: -6, marginBottom: 10 }}
+            >
+              12 derniers mois
+            </div>
+            <GoalChart
+              months={goalData?.months ?? []}
+              goalTarget={goalData?.goalTarget ?? null}
+              compact
             />
           </div>
 

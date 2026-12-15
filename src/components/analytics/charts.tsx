@@ -91,6 +91,28 @@ export const Sparkline = memo(function Sparkline({
   )
 })
 
+export const AXIS_TICKS = 5
+
+/**
+ * Builds evenly spaced vertical-axis values from 0 to `max`.
+ * @param max - Top of the axis (must be positive for a meaningful scale).
+ * @returns AXIS_TICKS + 1 rounded values, from 0 up to max.
+ */
+export function buildTickValues(max: number): number[] {
+  return Array.from({ length: AXIS_TICKS + 1 }, (_, i) =>
+    Math.round((max * i) / AXIS_TICKS),
+  )
+}
+
+/**
+ * Formats a vertical-axis value, abbreviating thousands ("12k").
+ * @param t - Axis value.
+ * @returns The compact label.
+ */
+export function formatAxisTick(t: number): string {
+  return t >= 1000 ? (t / 1000).toFixed(0) + "k" : String(t)
+}
+
 interface DualChartProps {
   months: { label: string; paid: number; issued: number; isCurrent: boolean }[]
 }
@@ -113,10 +135,8 @@ export const DualChart = memo(function DualChart({ months }: DualChartProps) {
   const innerH = H - padT - padB
   const stepX = innerW / months.length
   const barW = stepX * 0.32
-  const ticks = 5
-  const tickVals = Array.from({ length: ticks + 1 }, (_, i) =>
-    Math.round((max * i) / ticks),
-  )
+  const ticks = AXIS_TICKS
+  const tickVals = buildTickValues(max)
   const linePts = months.map((m, i): [number, number] => [
     padL + i * stepX + stepX / 2,
     padT + innerH - (m.issued / max) * innerH,
@@ -159,7 +179,7 @@ export const DualChart = memo(function DualChart({ months }: DualChartProps) {
               fill="oklch(0.58 0.010 240)"
               fontFamily="JetBrains Mono"
             >
-              {t >= 1000 ? (t / 1000).toFixed(0) + "k" : t}
+              {formatAxisTick(t)}
             </text>
           </g>
         )
