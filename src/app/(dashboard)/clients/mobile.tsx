@@ -5,7 +5,7 @@ import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
 import { Icon } from "@/components/ui/icon"
 import { MobileTopbar } from "@/components/mobile/mobile-topbar"
-import { fmtEUR, initials, avatarColor } from "@/lib/format"
+import { fmtClientCount, fmtEUR, initials, avatarColor } from "@/lib/format"
 import { BillingTypePill } from "@/components/ui/pill"
 import {
   useClients,
@@ -120,6 +120,10 @@ export function MobileClientsPage() {
                 {f.label}
               </button>
             ))}
+          </div>
+
+          <div className="muted small" aria-live="polite">
+            {fmtClientCount(enriched.length)}
           </div>
 
           <div className="col gap-8">

@@ -2,7 +2,7 @@ import { render, screen, fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi, beforeEach } from "vitest"
 import ClientsPage from "./page"
-import type { ClientDTO } from "@/hooks/use-clients"
+import { billableResult, buildClient, clientsResult } from "./test-fixtures"
 
 const {
   useClientsMock,
@@ -42,60 +42,6 @@ vi.mock("@/hooks/use-projects", () => ({
   useProjects: () => ({ data: [] }),
 }))
 
-function buildClient(overrides: Partial<ClientDTO> = {}): ClientDTO {
-  return {
-    id: "client-1",
-    firstName: "Henri",
-    lastName: "Mistral",
-    company: "Mistral SAS",
-    email: null,
-    phone: null,
-    website: null,
-    address: null,
-    notes: null,
-    billingMode: "DAILY",
-    rate: 600,
-    fixedPrice: null,
-    deposit: null,
-    paymentTerms: null,
-    category: "FREELANCE",
-    stage: "ACTIVE",
-    color: null,
-    starred: false,
-    archived: false,
-    archivedAt: null,
-    createdAt: "2026-07-01T00:00:00.000Z",
-    ...overrides,
-  }
-}
-
-function clientsResult(
-  partial: {
-    data?: ClientDTO[]
-    isPending?: boolean
-  } = {},
-) {
-  return {
-    data: partial.data ?? [],
-    isPending: partial.isPending ?? false,
-    fetchNextPage: vi.fn(),
-    hasNextPage: false,
-    isFetchingNextPage: false,
-  }
-}
-
-function billableResult(
-  byClient: Record<string, { count: number; value: number }> = {},
-) {
-  const entries = Object.values(byClient)
-  return {
-    data: {
-      byClient,
-      totalCount: entries.reduce((n, e) => n + e.count, 0),
-      totalValue: entries.reduce((n, e) => n + e.value, 0),
-    },
-  }
-}
 
 describe("ClientsPage (desktop)", () => {
   beforeEach(() => {
@@ -317,6 +263,75 @@ describe("ClientsPage (desktop)", () => {
     await user.keyboard("{Enter}")
 
     expect(pushMock).toHaveBeenCalledWith("/clients/client-1")
+  })
+
+  describe("visible clients counter", () => {
+    const COUNTER = /^\d+ clients?$/
+    const threeClients = () =>
+      clientsResult({
+        data: [
+          buildClient({ id: "c1", firstName: "Henri", billingMode: "DAILY" }),
+          buildClient({ id: "c2", firstName: "Alice", billingMode: "FIXED" }),
+          buildClient({ id: "c3", firstName: "Bob", billingMode: "FIXED" }),
+        ],
+      })
+
+    it("should show the total when no filter is applied", () => {
+      useClientsMock.mockReturnValue(threeClients())
+
+      render(<ClientsPage />)
+
+      expect(screen.getByText(COUNTER)).toHaveTextContent("3 clients")
+      expect(screen.getByText(COUNTER)).toHaveAttribute("aria-live", "polite")
+    })
+
+    it("should decrease when a search is typed", async () => {
+      const user = userEvent.setup()
+      useClientsMock.mockReturnValue(threeClients())
+
+      render(<ClientsPage />)
+      await user.type(screen.getByPlaceholderText(/Rechercher/), "alice")
+
+      expect(screen.getByText(COUNTER)).toHaveTextContent("1 client")
+      expect(screen.getByText(COUNTER).textContent).not.toContain("clients")
+    })
+
+    it("should decrease when a filter chip is clicked", () => {
+      useClientsMock.mockReturnValue(threeClients())
+
+      render(<ClientsPage />)
+      fireEvent.click(screen.getByRole("button", { name: /^TJM\s*\d/ }))
+
+      expect(screen.getByText(COUNTER)).toHaveTextContent("1 client")
+    })
+
+    it("should show 0 client when nothing matches", () => {
+      useClientsMock.mockReturnValue(threeClients())
+
+      render(<ClientsPage />)
+      fireEvent.click(screen.getByRole("button", { name: /Horaire/ }))
+
+      expect(screen.getByText(COUNTER)).toHaveTextContent(/^0 client$/)
+    })
+
+    it("should count the archived clients when the archived mode is on", () => {
+      useClientsMock.mockReturnValue(
+        clientsResult({ data: [buildClient({ archived: true })] }),
+      )
+
+      render(<ClientsPage />)
+      fireEvent.click(screen.getByRole("button", { name: /Archivés/i }))
+
+      expect(screen.getByText(COUNTER)).toHaveTextContent(/^1 client$/)
+    })
+
+    it("should not show the counter while loading", () => {
+      useClientsMock.mockReturnValue(clientsResult({ isPending: true }))
+
+      render(<ClientsPage />)
+
+      expect(screen.queryByText(COUNTER)).not.toBeInTheDocument()
+    })
   })
 
   it("labels the pending column exactly as the design reference", () => {
