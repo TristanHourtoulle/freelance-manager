@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { hashPassword } from "better-auth/crypto"
+import { afterEach, beforeEach, vi } from "vitest"
 import type {
   ActivityKind,
   ClientActionStatus,
@@ -225,6 +226,80 @@ export async function makePayment(
   })
 }
 
+/**
+ * Insert a client and a large SENT invoice for a user, ready to receive
+ * payments of any realistic size.
+ *
+ * @param prisma - A client connected to the test schema.
+ * @param userId - Owner of the client and invoice.
+ * @returns The created invoice.
+ */
+export async function makePaidInvoiceFixture(
+  prisma: PrismaClient,
+  userId: string,
+): Promise<CreatedInvoice> {
+  const client = await makeClient(prisma, { userId })
+  return makeInvoice(prisma, { userId, clientId: client.id, total: 100000 })
+}
+
+/**
+ * Insert a payment on an invoice at an ISO timestamp.
+ *
+ * @param prisma - A client connected to the test schema.
+ * @param invoice - The invoice (and owner) the payment settles.
+ * @param amount - Payment amount in euros.
+ * @param paidAtIso - ISO 8601 timestamp of the payment.
+ */
+export async function makePaymentAt(
+  prisma: PrismaClient,
+  invoice: Pick<CreatedInvoice, "id" | "userId">,
+  amount: number,
+  paidAtIso: string,
+): Promise<{ id: string }> {
+  return makePayment(prisma, {
+    userId: invoice.userId,
+    invoiceId: invoice.id,
+    amount,
+    paidAt: new Date(paidAtIso),
+  })
+}
+
+/**
+ * Freeze `Date` (only) at 2026-12-15T12:00:00Z for the enclosing `describe`,
+ * so month-bound goal assertions do not depend on the real clock. Must be
+ * called inside a `describe` block; real timers are restored afterwards.
+ */
+export function useGoalTestClock(): void {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-12-15T12:00:00.000Z"))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+}
+
+/**
+ * Create a second user with a 9999€ monthly goal and an 800€ payment on
+ * 2026-12-05, to prove goal and revenue queries are isolated per user.
+ *
+ * @param prisma - A client connected to the test schema.
+ * @returns The other user's id.
+ */
+export async function makeOtherUserWithGoalAndPayment(
+  prisma: PrismaClient,
+): Promise<{ id: string }> {
+  const other = await makeUser(prisma)
+  await makeUserSettings(prisma, {
+    userId: other.id,
+    monthlyRevenueGoal: 9999,
+  })
+  const invoice = await makePaidInvoiceFixture(prisma, other.id)
+  await makePaymentAt(prisma, invoice, 800, "2026-12-05T10:00:00.000Z")
+  return { id: other.id }
+}
+
 export interface MakeInvoiceWithClaimedLateFeeOptions {
   userId: string
   clientId: string
@@ -364,6 +439,7 @@ export interface MakeUserSettingsOptions {
   lateFeeAnnualRate?: number
   defaultPaymentDays?: number
   workingDaysPerWeek?: number
+  monthlyRevenueGoal?: number | null
 }
 
 /**
@@ -384,6 +460,7 @@ export async function makeUserSettings(
     lateFeeAnnualRate: options.lateFeeAnnualRate,
     defaultPaymentDays: options.defaultPaymentDays,
     workingDaysPerWeek: options.workingDaysPerWeek,
+    monthlyRevenueGoal: options.monthlyRevenueGoal,
   }
   return prisma.userSettings.upsert({
     where: { userId: options.userId },

@@ -46,10 +46,12 @@ type Dataset = {
   quotes?: QuoteRow[]
   paidByMonth: MonthBucket[]
   issuedByMonth: MonthBucket[]
+  monthlyRevenueGoal?: number | null
 }
 
 const findMany = vi.fn()
 const queryRaw = vi.fn()
+const userSettingsFindUnique = vi.fn()
 
 vi.mock("@/lib/db", () => ({
   prisma: {
@@ -58,6 +60,9 @@ vi.mock("@/lib/db", () => ({
     client: { findMany: (...a: unknown[]) => findMany("client", ...a) },
     task: { findMany: (...a: unknown[]) => findMany("task", ...a) },
     quote: { findMany: (...a: unknown[]) => findMany("quote", ...a) },
+    userSettings: {
+      findUnique: (...a: unknown[]) => userSettingsFindUnique(...a),
+    },
     $queryRaw: (strings: TemplateStringsArray, ...values: unknown[]) =>
       queryRaw(strings, ...values),
   },
@@ -476,10 +481,19 @@ function wireMocks(data: Dataset) {
   })
   queryRaw.mockImplementation((strings: TemplateStringsArray) => {
     const sql = strings.join("")
+    if (sql.includes("issueDate")) return Promise.resolve(data.issuedByMonth)
     return Promise.resolve(
-      sql.includes("issueDate") ? data.issuedByMonth : data.paidByMonth,
+      data.paidByMonth.map((row) => ({
+        month: row.month,
+        cents: BigInt(Math.round(row.total * 100)),
+      })),
     )
   })
+  userSettingsFindUnique.mockResolvedValue(
+    data.monthlyRevenueGoal === undefined
+      ? null
+      : { monthlyRevenueGoal: data.monthlyRevenueGoal },
+  )
 }
 
 describe("GET /api/analytics", () => {
@@ -526,6 +540,35 @@ describe("GET /api/analytics", () => {
       "3m",
     )
     expect(body).toMatchObject(expected)
+  })
+
+  it("should return goalTarget null when the user has no settings row", async () => {
+    wireMocks(buildDataset())
+    const { GET } = await import("./route")
+    const body = await (
+      await GET(new Request("http://localhost/api/analytics?range=12m"))
+    ).json()
+    expect(body.goalTarget).toBeNull()
+  })
+
+  it("should return goalTarget in euros and 12 months when a goal is set", async () => {
+    wireMocks({ ...buildDataset(), monthlyRevenueGoal: 5000.5 })
+    const { GET } = await import("./route")
+    const body = await (
+      await GET(new Request("http://localhost/api/analytics?range=12m"))
+    ).json()
+    expect(body.goalTarget).toBe(5000.5)
+    expect(body.months).toHaveLength(12)
+  })
+
+  it("should anchor the payment query at the UTC start of the period", async () => {
+    wireMocks(buildDataset())
+    const { GET } = await import("./route")
+    await GET(new Request("http://localhost/api/analytics?range=3m"))
+    const paidCall = queryRaw.mock.calls.find(
+      (c) => !(c[0] as TemplateStringsArray).join("").includes("issueDate"),
+    )
+    expect(paidCall?.[2]).toEqual(new Date(Date.UTC(2026, 0, 1)))
   })
 
   it("excludes LEAD clients from the revenue attribution query", async () => {
