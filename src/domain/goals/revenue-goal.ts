@@ -1,3 +1,5 @@
+import { toCents } from "@/lib/money"
+
 /** Monthly revenue goal block exposed by the dashboard API (amounts in euros). */
 export interface RevenueGoal {
   target: number | null
@@ -6,21 +8,6 @@ export interface RevenueGoal {
   projected: number | null
   daysElapsed: number
   daysInMonth: number
-}
-
-/**
- * Converts an amount in euros to integer cents, absorbing float drift.
- *
- * @param euros - Amount in euros (may carry float noise such as 0.1 + 0.2).
- * @returns The amount in integer cents (never -0).
- * @throws {RangeError} When `euros` is NaN or not finite.
- */
-export function eurosToCents(euros: number): number {
-  if (!Number.isFinite(euros)) {
-    throw new RangeError("euros must be a finite number")
-  }
-  // `+ 0` turns -0 into 0.
-  return Math.round(euros * 100) + 0
 }
 
 /**
@@ -92,7 +79,8 @@ export function goalPercent(
     return null
   }
   const collected = isNonNegativeFinite(collectedCents) ? collectedCents : 0
-  return Math.round((collected * 1000) / targetCents) / 10
+  // `+ 0` turns -0 into 0.
+  return Math.round((collected * 1000) / targetCents) / 10 + 0
 }
 
 /**
@@ -139,7 +127,7 @@ export function buildRevenueGoal(input: {
   const daysInMonth = daysInUtcMonth(now)
   const hasTarget =
     targetEuros !== null && Number.isFinite(targetEuros) && targetEuros > 0
-  const targetCents = hasTarget ? eurosToCents(targetEuros) : null
+  const targetCents = hasTarget ? toCents(targetEuros) : null
 
   return {
     target: hasTarget ? targetEuros : null,

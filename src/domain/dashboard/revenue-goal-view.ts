@@ -1,4 +1,5 @@
 import type { DashboardDTO } from "@/hooks/use-dashboard"
+import { toCents } from "@/lib/money"
 
 /** Placeholder goal used while the dashboard payload is not loaded. */
 export const EMPTY_GOAL: DashboardDTO["goal"] = {
@@ -13,17 +14,6 @@ export const EMPTY_GOAL: DashboardDTO["goal"] = {
 const PERCENT_FORMAT = new Intl.NumberFormat("fr-FR", {
   maximumFractionDigits: 1,
 })
-
-/**
- * Convert an euro amount to integer cents.
- *
- * @param euros - Amount in euros.
- * @returns Whole cents; 0 when the amount is not finite.
- */
-export function toCents(euros: number): number {
-  if (!Number.isFinite(euros)) return 0
-  return Math.round(euros * 100) + 0
-}
 
 /**
  * Compute target minus projection in integer cents.
