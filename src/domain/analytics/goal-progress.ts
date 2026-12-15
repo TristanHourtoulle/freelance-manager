@@ -1,6 +1,4 @@
-function toCents(euros: number): number {
-  return Number.isFinite(euros) ? Math.round(euros * 100) : 0
-}
+import { toCents } from "@/lib/money"
 
 /**
  * Computes the share of the monthly goal reached, from integer cents.
