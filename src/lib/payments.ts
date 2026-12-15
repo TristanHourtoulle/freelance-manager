@@ -2,6 +2,7 @@ import "server-only"
 import type { Prisma, PaymentStatus } from "@/generated/prisma/client"
 import { decimalToNumber } from "@/lib/api"
 import { computeLateFee } from "@/domain/billing/late-fee"
+import { toCents } from "@/lib/money"
 import type { InvoiceDocStatus } from "@/domain/billing/types"
 import {
   DEFAULT_LATE_FEE_ANNUAL_RATE,
@@ -84,10 +85,6 @@ interface InvoiceComputed {
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100
-}
-
-function toCents(value: number): number {
-  return Math.round(value * 100)
 }
 
 /**

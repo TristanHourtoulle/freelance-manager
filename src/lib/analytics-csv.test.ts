@@ -75,6 +75,7 @@ function makeData(overrides: Partial<AnalyticsDTO> = {}): AnalyticsDTO {
       byClient: {},
     },
     categoryMix: { rows: [], totalDays: 0, nonFreelanceDaysShare: null },
+    goalTarget: null,
     ...overrides,
   }
 }

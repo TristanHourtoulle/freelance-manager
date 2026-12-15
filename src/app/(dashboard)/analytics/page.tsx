@@ -16,6 +16,7 @@ import {
   Sparkline,
   ThroughputChart,
 } from "@/components/analytics/charts"
+import { GoalChart } from "@/components/analytics/goal-chart"
 import dynamic from "next/dynamic"
 import { useIsMobile } from "@/hooks/use-is-mobile"
 import { MobilePageSkeleton } from "@/components/mobile/mobile-page-skeleton"
@@ -93,6 +94,9 @@ export default function AnalyticsPage() {
 function DesktopAnalyticsPage() {
   const [range, setRange] = useState<AnalyticsRange>("12m")
   const { data, isLoading } = useAnalytics(range)
+  // The goal chart always shows 12 months; the query is cached per range.
+  const { data: data12m } = useAnalytics("12m")
+  const goalData = range === "12m" ? data : data12m
 
   const monthsCount = range === "3m" ? 3 : range === "6m" ? 6 : 12
 
@@ -267,6 +271,21 @@ function DesktopAnalyticsPage() {
             </div>
           </div>
           <DualChart months={months ?? []} />
+        </div>
+      </div>
+
+      <div className="ana-grid" style={{ marginBottom: 16 }}>
+        <div className="ana-card">
+          <div className="ana-card-head">
+            <div>
+              <h3 className="ana-card-title">CA encaissé vs objectif</h3>
+              <div className="ana-card-sub">12 derniers mois</div>
+            </div>
+          </div>
+          <GoalChart
+            months={goalData?.months ?? []}
+            goalTarget={goalData?.goalTarget ?? null}
+          />
         </div>
       </div>
 
