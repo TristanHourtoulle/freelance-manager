@@ -3,6 +3,7 @@
 import { BillingDefaultsCard } from "@/components/settings/billing-defaults-card"
 import { LabelsCard } from "@/components/settings/labels-card"
 import { LinearIntegrationCard } from "@/components/settings/linear-integration-card"
+import { RevenueGoalCard } from "@/components/settings/revenue-goal-card"
 import { PushNotificationsCard } from "@/components/settings/push-notifications-card"
 import { MobileTopbar } from "@/components/mobile/mobile-topbar"
 import { useIsMobile } from "@/hooks/use-is-mobile"
@@ -28,6 +29,7 @@ function DesktopSettingsPage() {
       <div className="col gap-16">
         <LinearIntegrationCard />
         <BillingDefaultsCard />
+        <RevenueGoalCard />
         <LabelsCard />
         <PushNotificationsCard />
       </div>
@@ -47,6 +49,7 @@ function MobileSettingsPage() {
         <div className="m-stack">
           <LinearIntegrationCard />
           <BillingDefaultsCard />
+          <RevenueGoalCard />
           <LabelsCard />
           <PushNotificationsCard />
         </div>
