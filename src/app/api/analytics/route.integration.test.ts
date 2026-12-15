@@ -19,7 +19,9 @@ import {
   makeAnchorCaseInvoice,
   makeClient,
   makeInvoice,
+  makePaidInvoiceFixture,
   makePayment,
+  makePaymentAt,
   makeUser,
   makeUserSettings,
 } from "@/test/integration/factories"
@@ -107,24 +109,6 @@ describe("GET /api/analytics (integration)", () => {
       vi.useRealTimers()
     })
 
-    async function seedInvoice() {
-      const client = await makeClient(ctx.prisma, { userId: currentUser.id })
-      return makeInvoice(ctx.prisma, {
-        userId: currentUser.id,
-        clientId: client.id,
-        total: 100000,
-      })
-    }
-
-    async function pay(invoiceId: string, amount: number, paidAt: string) {
-      await makePayment(ctx.prisma, {
-        userId: currentUser.id,
-        invoiceId,
-        amount,
-        paidAt: new Date(paidAt),
-      })
-    }
-
     async function getBody() {
       const { GET } = await import("./route")
       return (await (await GET(getRequest())).json()) as GoalAnalyticsResponse
@@ -151,10 +135,15 @@ describe("GET /api/analytics (integration)", () => {
     })
 
     it("should sum a month's payments to the exact cent", async () => {
-      const invoice = await seedInvoice()
-      await pay(invoice.id, 0.1, "2026-12-02T10:00:00.000Z")
-      await pay(invoice.id, 0.2, "2026-12-05T10:00:00.000Z")
-      await pay(invoice.id, 1234.56, "2026-12-09T10:00:00.000Z")
+      const invoice = await makePaidInvoiceFixture(ctx.prisma, currentUser.id)
+      await makePaymentAt(ctx.prisma, invoice, 0.1, "2026-12-02T10:00:00.000Z")
+      await makePaymentAt(ctx.prisma, invoice, 0.2, "2026-12-05T10:00:00.000Z")
+      await makePaymentAt(
+        ctx.prisma,
+        invoice,
+        1234.56,
+        "2026-12-09T10:00:00.000Z",
+      )
 
       const body = await getBody()
 
@@ -162,9 +151,9 @@ describe("GET /api/analytics (integration)", () => {
     })
 
     it("should assign boundary payments to the right UTC month", async () => {
-      const invoice = await seedInvoice()
-      await pay(invoice.id, 500, "2026-11-30T23:59:59.000Z")
-      await pay(invoice.id, 7, "2026-12-01T00:00:00.000Z")
+      const invoice = await makePaidInvoiceFixture(ctx.prisma, currentUser.id)
+      await makePaymentAt(ctx.prisma, invoice, 500, "2026-11-30T23:59:59.000Z")
+      await makePaymentAt(ctx.prisma, invoice, 7, "2026-12-01T00:00:00.000Z")
 
       const body = await getBody()
 
@@ -173,9 +162,9 @@ describe("GET /api/analytics (integration)", () => {
     })
 
     it("should keep the oldest month of the 12 and drop the one before", async () => {
-      const invoice = await seedInvoice()
-      await pay(invoice.id, 30, "2026-01-01T00:00:00.000Z")
-      await pay(invoice.id, 999, "2025-12-31T23:59:59.000Z")
+      const invoice = await makePaidInvoiceFixture(ctx.prisma, currentUser.id)
+      await makePaymentAt(ctx.prisma, invoice, 30, "2026-01-01T00:00:00.000Z")
+      await makePaymentAt(ctx.prisma, invoice, 999, "2025-12-31T23:59:59.000Z")
 
       const body = await getBody()
 

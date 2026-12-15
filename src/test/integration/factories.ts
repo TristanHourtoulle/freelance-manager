@@ -225,6 +225,44 @@ export async function makePayment(
   })
 }
 
+/**
+ * Insert a client and a large SENT invoice for a user, ready to receive
+ * payments of any realistic size.
+ *
+ * @param prisma - A client connected to the test schema.
+ * @param userId - Owner of the client and invoice.
+ * @returns The created invoice.
+ */
+export async function makePaidInvoiceFixture(
+  prisma: PrismaClient,
+  userId: string,
+): Promise<CreatedInvoice> {
+  const client = await makeClient(prisma, { userId })
+  return makeInvoice(prisma, { userId, clientId: client.id, total: 100000 })
+}
+
+/**
+ * Insert a payment on an invoice at an ISO timestamp.
+ *
+ * @param prisma - A client connected to the test schema.
+ * @param invoice - The invoice (and owner) the payment settles.
+ * @param amount - Payment amount in euros.
+ * @param paidAtIso - ISO 8601 timestamp of the payment.
+ */
+export async function makePaymentAt(
+  prisma: PrismaClient,
+  invoice: Pick<CreatedInvoice, "id" | "userId">,
+  amount: number,
+  paidAtIso: string,
+): Promise<{ id: string }> {
+  return makePayment(prisma, {
+    userId: invoice.userId,
+    invoiceId: invoice.id,
+    amount,
+    paidAt: new Date(paidAtIso),
+  })
+}
+
 export interface MakeInvoiceWithClaimedLateFeeOptions {
   userId: string
   clientId: string

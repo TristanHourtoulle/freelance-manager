@@ -19,7 +19,9 @@ import {
   makeClient,
   makeInvoice,
   makeInvoiceWithClaimedLateFee,
+  makePaidInvoiceFixture,
   makePayment,
+  makePaymentAt,
   makeUser,
   makeUserSettings,
 } from "@/test/integration/factories"
@@ -139,24 +141,6 @@ describe("GET /api/dashboard (integration)", () => {
       vi.useRealTimers()
     })
 
-    async function seedInvoice() {
-      const client = await makeClient(ctx.prisma, { userId: currentUser.id })
-      return makeInvoice(ctx.prisma, {
-        userId: currentUser.id,
-        clientId: client.id,
-        total: 100000,
-      })
-    }
-
-    async function pay(invoiceId: string, amount: number, paidAt: string) {
-      await makePayment(ctx.prisma, {
-        userId: currentUser.id,
-        invoiceId,
-        amount,
-        paidAt: new Date(paidAt),
-      })
-    }
-
     async function getGoal() {
       const { GET } = await import("./route")
       const body = (await (await GET()).json()) as GoalResponse
@@ -164,8 +148,8 @@ describe("GET /api/dashboard (integration)", () => {
     }
 
     it("should expose collected without target, percent or projected when no goal is set", async () => {
-      const invoice = await seedInvoice()
-      await pay(invoice.id, 10, "2026-12-03T10:00:00.000Z")
+      const invoice = await makePaidInvoiceFixture(ctx.prisma, currentUser.id)
+      await makePaymentAt(ctx.prisma, invoice, 10, "2026-12-03T10:00:00.000Z")
 
       const goal = await getGoal()
 
@@ -182,10 +166,15 @@ describe("GET /api/dashboard (integration)", () => {
         userId: currentUser.id,
         monthlyRevenueGoal: 2000,
       })
-      const invoice = await seedInvoice()
-      await pay(invoice.id, 0.1, "2026-12-02T10:00:00.000Z")
-      await pay(invoice.id, 0.2, "2026-12-05T10:00:00.000Z")
-      await pay(invoice.id, 1234.56, "2026-12-09T10:00:00.000Z")
+      const invoice = await makePaidInvoiceFixture(ctx.prisma, currentUser.id)
+      await makePaymentAt(ctx.prisma, invoice, 0.1, "2026-12-02T10:00:00.000Z")
+      await makePaymentAt(ctx.prisma, invoice, 0.2, "2026-12-05T10:00:00.000Z")
+      await makePaymentAt(
+        ctx.prisma,
+        invoice,
+        1234.56,
+        "2026-12-09T10:00:00.000Z",
+      )
 
       const goal = await getGoal()
 
@@ -196,16 +185,16 @@ describe("GET /api/dashboard (integration)", () => {
     })
 
     it("should exclude a payment made at 23:59:59 UTC on the last day of the previous month", async () => {
-      const invoice = await seedInvoice()
-      await pay(invoice.id, 500, "2026-11-30T23:59:59.000Z")
-      await pay(invoice.id, 7, "2026-12-10T10:00:00.000Z")
+      const invoice = await makePaidInvoiceFixture(ctx.prisma, currentUser.id)
+      await makePaymentAt(ctx.prisma, invoice, 500, "2026-11-30T23:59:59.000Z")
+      await makePaymentAt(ctx.prisma, invoice, 7, "2026-12-10T10:00:00.000Z")
 
       expect((await getGoal()).collected).toBe(7)
     })
 
     it("should include a payment made at 00:00:00 UTC on the first day of the month", async () => {
-      const invoice = await seedInvoice()
-      await pay(invoice.id, 42.42, "2026-12-01T00:00:00.000Z")
+      const invoice = await makePaidInvoiceFixture(ctx.prisma, currentUser.id)
+      await makePaymentAt(ctx.prisma, invoice, 42.42, "2026-12-01T00:00:00.000Z")
 
       expect((await getGoal()).collected).toBe(42.42)
     })
@@ -215,8 +204,8 @@ describe("GET /api/dashboard (integration)", () => {
         userId: currentUser.id,
         monthlyRevenueGoal: 1000,
       })
-      const invoice = await seedInvoice()
-      await pay(invoice.id, 2500, "2026-12-04T10:00:00.000Z")
+      const invoice = await makePaidInvoiceFixture(ctx.prisma, currentUser.id)
+      await makePaymentAt(ctx.prisma, invoice, 2500, "2026-12-04T10:00:00.000Z")
 
       expect((await getGoal()).percent).toBe(250)
     })
