@@ -2228,36 +2228,16 @@ textarea {
   gap: 10px;
   width: fit-content;
 }
-.label-color-picker .label-color-swatch {
-  appearance: none;
-  -webkit-appearance: none;
-  position: relative;
-  box-sizing: border-box;
+/* Shares the base of the client modal's .color-swatch; only the shape and
+   the check glyph differ. */
+.label-color-picker .color-swatch {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
-  width: 32px;
-  height: 32px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 2px solid transparent;
   border-radius: var(--radius-pill);
-  color: #fff;
-  cursor: pointer;
-  transition:
-    transform 0.1s,
-    box-shadow 0.1s;
+  color: var(--text-0);
 }
-.label-color-picker .label-color-swatch:hover {
-  transform: scale(1.08);
-}
-.label-color-picker .label-color-swatch.is-selected {
-  border-color: var(--text-0);
-  box-shadow: 0 0 0 2px var(--accent);
-}
-.label-color-picker .label-color-swatch:focus-visible {
+.label-color-picker .color-swatch:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }

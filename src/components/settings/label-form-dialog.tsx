@@ -145,9 +145,7 @@ export function LabelFormDialog({ label, onClose }: LabelFormDialogProps) {
           <span className="field-label">Couleur</span>
           <LabelColorPicker
             value={color}
-            onChange={(hex) =>
-              setValue("color", hex, { shouldDirty: true, shouldValidate: true })
-            }
+            onChange={(hex) => setValue("color", hex)}
           />
         </div>
       </form>

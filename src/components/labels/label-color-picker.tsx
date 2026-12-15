@@ -66,7 +66,7 @@ export function LabelColorPicker({ value, onChange }: LabelColorPickerProps) {
             aria-checked={checked}
             aria-label={getLabelColorName(color)}
             tabIndex={i === tabStop ? 0 : -1}
-            className={"label-color-swatch" + (checked ? " is-selected" : "")}
+            className={"color-swatch" + (checked ? " active" : "")}
             style={{ background: color }}
             onClick={() => onChange(color)}
             onKeyDown={(e) => onKeyDown(e, i)}
