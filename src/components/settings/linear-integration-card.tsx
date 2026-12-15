@@ -12,6 +12,7 @@ import { useSyncLinear } from "@/hooks/use-tasks"
 import { useLinearSyncProgress } from "@/hooks/use-linear-sync"
 import { useToast } from "@/components/providers/toast-provider"
 import { fmtRelative } from "@/lib/format"
+import { SettingsCardIcon } from "./settings-card-icon"
 import { isSyncStale, SYNC_STALE_LABEL } from "@/lib/sync-staleness"
 
 /**
@@ -92,19 +93,7 @@ export function LinearIntegrationCard() {
   return (
     <div className="card">
       <div className="row gap-12" style={{ marginBottom: 16 }}>
-        <div
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 9,
-            background: connected ? "var(--accent-soft)" : "var(--bg-3)",
-            display: "grid",
-            placeItems: "center",
-            color: connected ? "var(--accent)" : "var(--text-2)",
-          }}
-        >
-          <Icon name="link" size={18} />
-        </div>
+        <SettingsCardIcon name="link" active={connected} />
         <div className="grow">
           <div className="card-h2">Intégration Linear</div>
           <div className="muted small" style={{ marginTop: 2 }}>

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { Icon } from "@/components/ui/icon"
 import { useSettings, useUpdateSettings } from "@/hooks/use-settings"
+import { SettingsCardIcon } from "./settings-card-icon"
 
 const MAX_PAYMENT_DAYS = 180
 const MAX_RATE = 100_000
@@ -91,19 +92,7 @@ export function BillingDefaultsCard() {
   return (
     <div className="card">
       <div className="row gap-12" style={{ marginBottom: 16 }}>
-        <div
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 9,
-            background: "var(--accent-soft)",
-            display: "grid",
-            placeItems: "center",
-            color: "var(--accent)",
-          }}
-        >
-          <Icon name="euro" size={18} />
-        </div>
+        <SettingsCardIcon name="euro" />
         <div className="grow">
           <div className="card-h2">Facturation par défaut</div>
           <div className="muted small" style={{ marginTop: 2 }}>

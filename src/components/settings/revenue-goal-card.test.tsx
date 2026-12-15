@@ -7,24 +7,14 @@ const { mutate, state } = vi.hoisted(() => ({
   state: { goal: 2500 as number | null },
 }))
 
-vi.mock("@/hooks/use-settings", () => ({
-  useSettings: () => ({
-    data: {
-      defaultCurrency: "EUR",
-      defaultPaymentDays: 45,
-      defaultRate: 620,
-      workingDaysPerWeek: 4,
-      lateFeeFixedAmount: 40,
-      lateFeeAnnualRate: 0.1,
-      monthlyRevenueGoal: state.goal,
-      hasLinearToken: false,
-      linearTokenPreview: null,
-      linearLastSyncedAt: null,
-    },
-    isPending: false,
-  }),
-  useUpdateSettings: () => ({ mutate, isPending: false }),
-}))
+vi.mock("@/hooks/use-settings", async () => {
+  const { createUseSettingsMock, makeSettings } =
+    await import("./settings-test-fixtures")
+  return createUseSettingsMock(
+    () => makeSettings({ monthlyRevenueGoal: state.goal }),
+    mutate,
+  )
+})
 
 const LABEL = "Objectif mensuel (€)"
 

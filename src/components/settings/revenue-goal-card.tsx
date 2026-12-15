@@ -3,11 +3,12 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { Icon } from "@/components/ui/icon"
 import { useSettings, useUpdateSettings } from "@/hooks/use-settings"
-import { goalToInput, parseRevenueGoalInput } from "./revenue-goal-form"
-
-function toCents(value: number | null): number | null {
-  return value === null ? null : Math.round(value * 100)
-}
+import {
+  goalToCents,
+  goalToInput,
+  parseRevenueGoalInput,
+} from "./revenue-goal-form"
+import { SettingsCardIcon } from "./settings-card-icon"
 
 /**
  * Settings card for the monthly revenue goal (`monthlyRevenueGoal`).
@@ -25,14 +26,14 @@ export function RevenueGoalCard() {
     if (hydratedRef.current || !settings) return
     hydratedRef.current = true
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setText(goalToInput(settings.monthlyRevenueGoal ?? null))
+    setText(goalToInput(settings.monthlyRevenueGoal))
   }, [settings])
 
   const parsed = parseRevenueGoalInput(text)
   const isDirty =
     settings != null &&
     parsed.ok &&
-    toCents(parsed.value) !== toCents(settings.monthlyRevenueGoal ?? null)
+    parsed.valueCents !== goalToCents(settings.monthlyRevenueGoal)
 
   function handleSave() {
     if (!parsed.ok || !isDirty) return
@@ -42,19 +43,7 @@ export function RevenueGoalCard() {
   return (
     <div className="card">
       <div className="row gap-12" style={{ marginBottom: 16 }}>
-        <div
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 9,
-            background: "var(--accent-soft)",
-            display: "grid",
-            placeItems: "center",
-            color: "var(--accent)",
-          }}
-        >
-          <Icon name="chart" size={18} />
-        </div>
+        <SettingsCardIcon name="chart" />
         <div className="grow">
           <div className="card-h2">Objectif de chiffre d&apos;affaires</div>
           <div className="muted small" style={{ marginTop: 2 }}>

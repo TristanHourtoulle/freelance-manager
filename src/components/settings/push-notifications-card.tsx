@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { Icon } from "@/components/ui/icon"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { fmtRelative } from "@/lib/format"
+import { SettingsCardIcon } from "./settings-card-icon"
 import {
   usePushStatus,
   useSendTestPush,
@@ -38,19 +39,7 @@ export function PushNotificationsCard() {
   return (
     <div className="card">
       <div className="row gap-12" style={{ marginBottom: 16 }}>
-        <div
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 9,
-            background: "var(--accent-soft)",
-            display: "grid",
-            placeItems: "center",
-            color: "var(--accent)",
-          }}
-        >
-          <Icon name="bell" size={18} />
-        </div>
+        <SettingsCardIcon name="bell" />
         <div className="grow">
           <div className="card-h2">Notifications</div>
           <div className="muted small" style={{ marginTop: 2 }}>

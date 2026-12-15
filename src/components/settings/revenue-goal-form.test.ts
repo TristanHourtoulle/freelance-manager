@@ -1,28 +1,37 @@
 import { describe, expect, it } from "vitest"
-import { goalToInput, parseRevenueGoalInput } from "./revenue-goal-form"
+import { goalToCents, goalToInput, parseRevenueGoalInput } from "./revenue-goal-form"
 
 describe("parseRevenueGoalInput", () => {
   it("should return an empty goal when the input is empty", () => {
-    expect(parseRevenueGoalInput("")).toEqual({ ok: true, value: null })
+    expect(parseRevenueGoalInput("")).toMatchObject({ ok: true, value: null })
   })
 
   it("should return an empty goal when the input is only whitespace", () => {
-    expect(parseRevenueGoalInput("  ")).toEqual({ ok: true, value: null })
+    expect(parseRevenueGoalInput("  ")).toMatchObject({
+      ok: true,
+      value: null,
+    })
   })
 
   it("should parse an integer amount", () => {
-    expect(parseRevenueGoalInput("1500")).toEqual({ ok: true, value: 1500 })
+    expect(parseRevenueGoalInput("1500")).toMatchObject({
+      ok: true,
+      value: 1500,
+    })
   })
 
   it("should accept spaces as thousands separators and a decimal comma", () => {
-    expect(parseRevenueGoalInput("1 500,50")).toEqual({
+    expect(parseRevenueGoalInput("1 500,50")).toMatchObject({
       ok: true,
       value: 1500.5,
     })
   })
 
   it("should accept a decimal point", () => {
-    expect(parseRevenueGoalInput("1500.5")).toEqual({ ok: true, value: 1500.5 })
+    expect(parseRevenueGoalInput("1500.5")).toMatchObject({
+      ok: true,
+      value: 1500.5,
+    })
   })
 
   it("should reject more than two decimals", () => {
@@ -50,7 +59,7 @@ describe("parseRevenueGoalInput", () => {
   })
 
   it("should accept the maximum and reject anything above", () => {
-    expect(parseRevenueGoalInput("10000000")).toEqual({
+    expect(parseRevenueGoalInput("10000000")).toMatchObject({
       ok: true,
       value: 10_000_000,
     })
@@ -58,8 +67,11 @@ describe("parseRevenueGoalInput", () => {
   })
 
   it("should stay exact at the cent", () => {
-    expect(parseRevenueGoalInput("0,01")).toEqual({ ok: true, value: 0.01 })
-    expect(parseRevenueGoalInput("1234567,89")).toEqual({
+    expect(parseRevenueGoalInput("0,01")).toMatchObject({
+      ok: true,
+      value: 0.01,
+    })
+    expect(parseRevenueGoalInput("1234567,89")).toMatchObject({
       ok: true,
       value: 1234567.89,
     })
@@ -69,6 +81,33 @@ describe("parseRevenueGoalInput", () => {
     const result = parseRevenueGoalInput("abc")
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.message.length).toBeGreaterThan(0)
+  })
+})
+
+describe("goalToCents", () => {
+  it("should return null when there is no goal", () => {
+    expect(goalToCents(null)).toBeNull()
+  })
+
+  it("should convert euros to integer cents without drift", () => {
+    expect(goalToCents(1500.5)).toBe(150050)
+    expect(goalToCents(0.29)).toBe(29)
+    expect(goalToCents(1234567.89)).toBe(123456789)
+  })
+})
+
+describe("parseRevenueGoalInput cents", () => {
+  it("should expose exact integer cents alongside the euro value", () => {
+    expect(parseRevenueGoalInput("1 500,50")).toEqual({
+      ok: true,
+      value: 1500.5,
+      valueCents: 150050,
+    })
+    expect(parseRevenueGoalInput("")).toEqual({
+      ok: true,
+      value: null,
+      valueCents: null,
+    })
   })
 })
 

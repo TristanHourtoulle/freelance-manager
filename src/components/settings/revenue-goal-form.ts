@@ -3,7 +3,7 @@ export const MAX_REVENUE_GOAL = 10_000_000
 const MAX_REVENUE_GOAL_CENTS = MAX_REVENUE_GOAL * 100
 
 export type RevenueGoalParseResult =
-  | { ok: true; value: number | null }
+  | { ok: true; value: number | null; valueCents: number | null }
   | { ok: false; message: string }
 
 const AMOUNT_PATTERN = /^(\d+)(?:[.,](\d{1,2}))?$/
@@ -21,7 +21,7 @@ const AMOUNT_PATTERN = /^(\d+)(?:[.,](\d{1,2}))?$/
  */
 export function parseRevenueGoalInput(raw: string): RevenueGoalParseResult {
   const text = raw.replace(/[\s  ]/g, "")
-  if (text === "") return { ok: true, value: null }
+  if (text === "") return { ok: true, value: null, valueCents: null }
 
   const match = AMOUNT_PATTERN.exec(text)
   if (!match) {
@@ -45,7 +45,17 @@ export function parseRevenueGoalInput(raw: string): RevenueGoalParseResult {
     }
   }
 
-  return { ok: true, value: cents / 100 }
+  return { ok: true, value: cents / 100, valueCents: cents }
+}
+
+/**
+ * Converts a persisted goal in euros to integer cents.
+ *
+ * @param goal - The goal in euros (at most 2 decimals), or `null` when none is set.
+ * @returns The goal in integer cents, or `null` when there is no goal.
+ */
+export function goalToCents(goal: number | null): number | null {
+  return goal === null ? null : Math.round(goal * 100)
 }
 
 /**
