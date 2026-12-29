@@ -1,0 +1,9 @@
+{
+  "setup": [
+    "./.paradev/setup-env.sh",
+    "pnpm install --frozen-lockfile",
+    "pnpm exec prisma generate"
+  ],
+  "teardown": ["./.paradev/teardown.sh"],
+  "run": ["./.paradev/run.sh"]
+}
