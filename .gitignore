@@ -50,3 +50,6 @@ next-env.d.ts
 
 # local planning scratch
 /plans/
+
+# paradev: per-machine overrides of .paradev/config.json
+/.paradev/config.local.json
